@@ -6,9 +6,11 @@
 //! version, a new permission, a kernel feature) shows up as a change to it in the commit,
 //! for the reviewer to approve.
 //!
-//! - A program is a workspace member with a `bin` target, outside `apps/` and `tools/`.
+//! - A program is a workspace member with a `bin` target, outside `apps/` and `tools/`, or a
+//!   library/staticlib workspace member outside `apps/` and `tools/` that opts in with
+//!   `[package.metadata.ambit] report = true`.
 //! - It's resolved for `x86_64-unknown-linux-gnu` (so the report doesn't depend on the machine
-//!   it's made on), or for the target in `[package.metadata.ambit] target`.
+//!   it's made on), or for the target(s) in `[package.metadata.ambit] target` / `targets`.
 //! - Lines are non-blank lines of Rust in the crate's package, without its tests, benches and
 //!   examples. Workspace crates aren't counted: they're reviewed in this repository, and their
 //!   counts would change with every edit.
@@ -29,7 +31,7 @@ const SKIPPED_DIRS: &[&str] = &["tests", "benches", "examples", "target"];
 /// The report as it should be now.
 pub fn generate() -> Result<String, String> {
     let meta = Metadata::load_no_deps()?;
-    let programs = programs(&meta);
+    let programs = programs(&meta)?;
     let mut by_target: BTreeMap<&str, Metadata> = BTreeMap::new();
     by_target.insert(DEFAULT_TARGET, Metadata::load_for(DEFAULT_TARGET)?);
     // cackle analyses the build for this machine, which is Linux in CI: crates only another
@@ -76,6 +78,7 @@ struct Grants {
     checked: BTreeSet<String>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 struct Program {
     id: String,
     package: String,
@@ -116,36 +119,97 @@ fn built_for(program: &Program) -> Result<BTreeSet<(String, String)>, String> {
         .collect())
 }
 
-fn programs(meta: &Metadata) -> Vec<Program> {
+fn programs(meta: &Metadata) -> Result<Vec<Program>, String> {
     let root = meta.workspace_root();
     let excluded = [root.join("apps"), root.join("tools")];
     let packages = meta.packages();
-    let mut programs: Vec<Program> = meta
-        .members()
-        .into_iter()
-        .filter_map(|id| {
-            let p = packages.get(id)?;
-            let manifest = Path::new(p["manifest_path"].as_str()?);
-            if excluded.iter().any(|dir| manifest.starts_with(dir)) {
-                return None;
-            }
-            let bins: Vec<String> = targets(p)
-                .filter(|t| kinds(t).any(|k| k == "bin"))
-                .filter_map(|t| Some(t["name"].as_str()?.to_string()))
-                .collect();
-            (!bins.is_empty()).then(|| Program {
-                id: id.to_string(),
-                package: p["name"].as_str().unwrap_or(id).to_string(),
-                bins,
-                target: p["metadata"]["ambit"]["target"]
-                    .as_str()
-                    .unwrap_or(DEFAULT_TARGET)
-                    .to_string(),
-            })
-        })
-        .collect();
+    let mut programs = Vec::new();
+    for id in meta.members() {
+        let Some(p) = packages.get(id) else {
+            continue;
+        };
+        programs.extend(package_programs(id, p, &excluded)?);
+    }
+    // Stable sort keeps each package's declared `targets` order intact.
     programs.sort_by(|a, b| a.package.cmp(&b.package));
-    programs
+    Ok(programs)
+}
+
+fn package_programs(id: &str, p: &Value, excluded: &[PathBuf]) -> Result<Vec<Program>, String> {
+    let Some(manifest) = p["manifest_path"].as_str().map(Path::new) else {
+        return Ok(Vec::new());
+    };
+    if excluded.iter().any(|dir| manifest.starts_with(dir)) {
+        return Ok(Vec::new());
+    }
+    let package = p["name"].as_str().unwrap_or(id).to_string();
+    let ambit = &p["metadata"]["ambit"];
+    let report = match ambit.get("report") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => {
+            return Err(format!(
+                "{package}: [package.metadata.ambit] report must be a boolean"
+            ));
+        }
+    };
+    let bins: Vec<String> = targets(p)
+        .filter(|t| kinds(t).any(|k| k == "bin"))
+        .filter_map(|t| Some(t["name"].as_str()?.to_string()))
+        .collect();
+    if bins.is_empty() && !report {
+        return Ok(Vec::new());
+    }
+    let target_list = package_targets(&package, ambit)?;
+    Ok(target_list
+        .into_iter()
+        .map(|target| Program {
+            id: id.to_string(),
+            package: package.clone(),
+            bins: bins.clone(),
+            target,
+        })
+        .collect())
+}
+
+fn package_targets(package: &str, ambit: &Value) -> Result<Vec<String>, String> {
+    let single = ambit.get("target").filter(|v| !v.is_null());
+    let list = ambit.get("targets").filter(|v| !v.is_null());
+    match (single, list) {
+        (Some(_), Some(_)) => Err(format!(
+            "{package}: set either [package.metadata.ambit] target or targets, not both"
+        )),
+        (Some(v), None) => {
+            let target = v.as_str().filter(|s| !s.is_empty()).ok_or_else(|| {
+                format!("{package}: [package.metadata.ambit] target must be a non-empty string")
+            })?;
+            Ok(vec![target.to_string()])
+        }
+        (None, Some(v)) => {
+            let items = v.as_array().filter(|a| !a.is_empty()).ok_or_else(|| {
+                format!(
+                    "{package}: [package.metadata.ambit] targets must be a non-empty list of strings"
+                )
+            })?;
+            let mut out = Vec::with_capacity(items.len());
+            let mut seen = BTreeSet::new();
+            for item in items {
+                let target = item.as_str().filter(|s| !s.is_empty()).ok_or_else(|| {
+                    format!(
+                        "{package}: [package.metadata.ambit] targets entries must be non-empty strings"
+                    )
+                })?;
+                if !seen.insert(target) {
+                    return Err(format!(
+                        "{package}: [package.metadata.ambit] targets lists {target} more than once"
+                    ));
+                }
+                out.push(target.to_string());
+            }
+            Ok(out)
+        }
+        (None, None) => Ok(vec![DEFAULT_TARGET.to_string()]),
+    }
 }
 
 fn targets(package: &Value) -> impl Iterator<Item = &Value> {
@@ -240,17 +304,7 @@ fn write_program(
     ships.retain(&in_build);
     build.retain(&in_build);
 
-    let bins = program.bins.join("`, `");
-    if program.bins == [program.package.clone()] {
-        writeln!(out, "\n## `{bins}`, for {}\n", program.target).ok();
-    } else {
-        writeln!(
-            out,
-            "\n## `{bins}` ({}, for {})\n",
-            program.package, program.target
-        )
-        .ok();
-    }
+    writeln!(out, "\n{}\n", heading(program)).ok();
 
     let rows = Row::all(&ships, &packages, &members, cackle);
     let outside: Vec<&Row> = rows.iter().filter(|r| r.lines.is_some()).collect();
@@ -507,9 +561,19 @@ pub fn check() -> Result<(), String> {
     }
 }
 
+fn heading(program: &Program) -> String {
+    if program.bins.is_empty() || program.bins == [program.package.clone()] {
+        format!("## `{}`, for {}", program.package, program.target)
+    } else {
+        let bins = program.bins.join("`, `");
+        format!("## `{bins}` ({}, for {})", program.package, program.target)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn numbers_and_sources_read_well() {
@@ -528,6 +592,170 @@ mod tests {
         assert_eq!(
             source("git+https://github.com/hermit-os/hermit-rs.git?tag=hermit-0.13.2#abc"),
             "git github.com/hermit-os/hermit-rs"
+        );
+    }
+
+    fn pkg(name: &str, manifest: &str, kinds: &[&str], metadata: Value) -> Value {
+        json!({
+            "name": name,
+            "manifest_path": manifest,
+            "targets": [{ "name": name, "kind": kinds }],
+            "metadata": metadata,
+        })
+    }
+
+    #[test]
+    fn library_requires_report_opt_in_and_keeps_bin_defaults() {
+        let excluded = [PathBuf::from("/ws/apps"), PathBuf::from("/ws/tools")];
+
+        // Plain library without report = true is skipped (default unchanged).
+        let lib = pkg("host-lib", "/ws/host/Cargo.toml", &["lib"], json!(null));
+        assert!(
+            package_programs("id-lib", &lib, &excluded)
+                .unwrap()
+                .is_empty()
+        );
+
+        // Library with report = false is skipped.
+        let lib_false = pkg(
+            "host-lib",
+            "/ws/host/Cargo.toml",
+            &["lib"],
+            json!({ "ambit": { "report": false } }),
+        );
+        assert!(
+            package_programs("id-lib", &lib_false, &excluded)
+                .unwrap()
+                .is_empty()
+        );
+
+        // Library/staticlib with report = true opts in.
+        let staticlib = pkg(
+            "punk-cli-host",
+            "/ws/host/Cargo.toml",
+            &["staticlib"],
+            json!({ "ambit": { "report": true } }),
+        );
+        let opted = package_programs("id-cli", &staticlib, &excluded).unwrap();
+        assert_eq!(
+            opted,
+            vec![Program {
+                id: "id-cli".into(),
+                package: "punk-cli-host".into(),
+                bins: vec![],
+                target: DEFAULT_TARGET.into(),
+            }]
+        );
+        assert_eq!(
+            heading(&opted[0]),
+            "## `punk-cli-host`, for x86_64-unknown-linux-gnu"
+        );
+
+        // apps/ and tools/ stay excluded even with report = true.
+        let app = pkg(
+            "my-app",
+            "/ws/apps/my-app/Cargo.toml",
+            &["lib"],
+            json!({ "ambit": { "report": true } }),
+        );
+        assert!(
+            package_programs("id-app", &app, &excluded)
+                .unwrap()
+                .is_empty()
+        );
+
+        // Existing bin crate with single target keeps working unchanged.
+        let bin = pkg(
+            "run-hermit",
+            "/ws/run-hermit/Cargo.toml",
+            &["bin"],
+            json!({ "ambit": { "target": "x86_64-unknown-hermit" } }),
+        );
+        let hermit = package_programs("id-hermit", &bin, &excluded).unwrap();
+        assert_eq!(
+            hermit,
+            vec![Program {
+                id: "id-hermit".into(),
+                package: "run-hermit".into(),
+                bins: vec!["run-hermit".into()],
+                target: "x86_64-unknown-hermit".into(),
+            }]
+        );
+        assert_eq!(
+            heading(&hermit[0]),
+            "## `run-hermit`, for x86_64-unknown-hermit"
+        );
+    }
+
+    #[test]
+    fn targets_list_emits_each_target_in_order_and_validates_metadata() {
+        let excluded = [PathBuf::from("/ws/apps"), PathBuf::from("/ws/tools")];
+        let dual = pkg(
+            "punk-server-postgres",
+            "/ws/postgres/Cargo.toml",
+            &["lib"],
+            json!({
+                "ambit": {
+                    "report": true,
+                    "targets": ["x86_64-unknown-linux-gnu", "x86_64-unknown-hermit"]
+                }
+            }),
+        );
+        let listed = package_programs("id-pg", &dual, &excluded).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].target, "x86_64-unknown-linux-gnu");
+        assert_eq!(listed[1].target, "x86_64-unknown-hermit");
+
+        // Reject setting both target and targets.
+        let both = pkg(
+            "bad",
+            "/ws/bad/Cargo.toml",
+            &["bin"],
+            json!({ "ambit": { "target": "x86_64-unknown-linux-gnu", "targets": ["x86_64-unknown-hermit"] } }),
+        );
+        assert!(
+            package_programs("id", &both, &excluded)
+                .unwrap_err()
+                .contains("not both")
+        );
+
+        // Reject empty targets list.
+        let empty = pkg(
+            "bad",
+            "/ws/bad/Cargo.toml",
+            &["bin"],
+            json!({ "ambit": { "targets": [] } }),
+        );
+        assert!(
+            package_programs("id", &empty, &excluded)
+                .unwrap_err()
+                .contains("non-empty list")
+        );
+
+        // Reject duplicate targets.
+        let dup = pkg(
+            "bad",
+            "/ws/bad/Cargo.toml",
+            &["bin"],
+            json!({ "ambit": { "targets": ["x86_64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"] } }),
+        );
+        assert!(
+            package_programs("id", &dup, &excluded)
+                .unwrap_err()
+                .contains("more than once")
+        );
+
+        // Reject non-boolean report.
+        let bad_report = pkg(
+            "bad",
+            "/ws/bad/Cargo.toml",
+            &["lib"],
+            json!({ "ambit": { "report": "yes" } }),
+        );
+        assert!(
+            package_programs("id", &bad_report, &excluded)
+                .unwrap_err()
+                .contains("boolean")
         );
     }
 }
