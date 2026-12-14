@@ -36,7 +36,7 @@ members = [
     "run-up",
     "tools/cargo-ambit",
 ]
-exclude = ["spikes"]
+exclude = ["spikes", "roc"]
 
 [workspace.package]
 version = "0.1.0"

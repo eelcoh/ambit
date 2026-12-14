@@ -419,6 +419,26 @@ debugger comfort.
   only the hermit target uses (marked "not checked"). No binary sizes: they depend on the
   toolchain and build profile. The host VMM isn't covered yet.
 
+## Roc layer (`ambit-roc`)
+ambit stays Rust-first for its own apps. Alongside the Rust workspace, the repository carries a
+separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own Cargo workspace,
+`Cargo.lock`, `cackle.toml`, `attack-surface.md`, and release tags (`roc-v0.x.y`):
+
+- **Isolation from core**: `roc/` is excluded from the root workspace (`Cargo.toml`). `roc/`
+  crates may depend on ambit's core crates by path; no core crate ever depends on `roc/`, and
+  ambit's core CI jobs stay Rust-only. `roc/` runs in its own CI job using a pinned released
+  compiler.
+- **Goals**: provide `server` (container, Hermit unikernel, microVM), `tui`, and `cli` Roc
+  platforms. As with ambit's Rust platforms, every backend implements its platform's full contract.
+- **Versioning**: `ambit-roc` has two public surfaces — its Rust crate API and its `.roc` platform
+  API — both following semver from `roc-v0.1.0` and changing deliberately like ambit's core.
+  Because Roc is pre-1.0, its ABI tracks the pinned compiler commit named in each release.
+- **Plain Roc vs. compiled-language guarantees**: plain Roc apps running against `ambit-roc` get
+  runtime/host enforcement only (granted capabilities, request isolation boundaries, per-request
+  memory/timeout/stack limits, and runtime SQL/document guards). Compile-time checks such as
+  literal SQL rules, table/row-level security rules, capability manifests, and query IR belong to
+  higher-level compilers (such as punk).
+
 ## Open questions
 - Capability granularity: narrow domain traits (`Payments`) give the best effect signatures but
   grow the human-owned platform code. Alternative: generic but scoped primitives (`Http` limited to
@@ -515,6 +535,10 @@ debugger comfort.
     `NoEntropy`, as intended.
   - `scripts/acceptance.sh native|hermit`: the same black-box HTTP suite passes on both.
   - 200 concurrent requests against the hermit VM: 187 × 201, 13 × 503, VM stays up.
+- **`ambit-roc` (`roc/`), step 1: works.** Standalone `roc/` workspace containing `ambit-roc-abi`
+  (value layouts, allocator, memory/timeout limits, request crash boundaries, and Linux
+  guard-page stack isolation), cackle enforcement, attack-surface report, and compiled-Roc ABI
+  roundtrip tests in a separate CI job (`roc`).
 
 ## Environment
 - Rust builds run in the distrobox: `distrobox enter build-machine`.

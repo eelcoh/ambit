@@ -1,0 +1,27 @@
+# ambit-roc
+
+`ambit-roc` is ambit's Roc platform layer, kept in its own standalone Cargo workspace under
+`roc/` inside the ambit repository.
+
+- **Isolation from core**: ambit stays Rust-first for its own apps. `roc/` is excluded from the
+  root workspace, and no core ambit crate ever depends on `roc/`.
+- **Targets & platforms**: `server` (container, Hermit unikernel, microVM), `tui`, and `cli`.
+  `roc/abi` (`ambit-roc-abi`) provides Roc's C ABI value types (`RocStr`, `RocList`, `RocPair`,
+  `RocTry`), allocation tracking, request crash/timeout/memory-limit boundaries, and Linux
+  guard-page request stack isolation (`host_entry_shims!`).
+- **Versioning**: `ambit-roc` releases follow semver from `roc-v0.1.0` across two public surfaces:
+  its Rust crate API and its `.roc` platform API. Because Roc itself is pre-1.0, the ABI tracks
+  the pinned compiler commit (`eelcoh/roc` `35166e0ce10c82cfefca6dc2e7552a1f5c94d70b`, shipped in
+  `punk-lang v0.1.8`).
+- **Plain Roc vs. punk guarantees**: plain Roc apps running on `ambit-roc` receive host and
+  runtime enforcement only (granted capabilities, request isolation boundaries, memory/timeout/stack
+  limits, and runtime database/query guards as platform hosts move here). Compile-time checks such
+  as literal-SQL enforcement, table/RLS rules, capability manifests, and query IR validation apply
+  only when compiling through punk.
+
+## Checks
+
+```sh
+./roc/scripts/check.sh       # fmt, clippy, unit tests, cackle (`cargo acl`), attack-surface.md
+./roc/scripts/abi-test.sh    # compiles and runs the plain `.roc` ABI roundtrip tests
+```
