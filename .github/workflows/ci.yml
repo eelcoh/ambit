@@ -59,3 +59,35 @@ jobs:
       - run: scripts/acceptance.sh native
       - run: scripts/hermit-conformance.sh
       - run: scripts/acceptance.sh hermit
+
+  roc:
+    name: ambit-roc (check, hermit target, compiled-Roc ABI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain and Hermit std
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd roc && rustup toolchain install)
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' roc/rust-toolchain.toml)
+          name=rust-std-$version-x86_64-unknown-hermit
+          gh release download "$version" --repo hermit-os/rust-std-hermit --pattern "$name.tar.gz"
+          tar xf "$name.tar.gz"
+          rustup run "$version" "./$name/install.sh"
+          rm -rf "$name" "$name.tar.gz"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            roc -> roc/target
+      - name: Install cackle and Bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          # Ubuntu restricts unprivileged user namespaces, which Bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          cargo install --locked cargo-acl --version 0.9.0
+      - run: roc/scripts/check.sh
+      - run: cargo check --manifest-path roc/Cargo.toml --locked --target x86_64-unknown-hermit
+      - run: roc/scripts/abi-test.sh

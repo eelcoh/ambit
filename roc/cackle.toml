@@ -1,0 +1,64 @@
+# Level 2 enforcement: which crate may use which API, checked by cackle (`cargo acl`) on the
+# compiled code of every crate, dependencies included.
+#
+# ambit-roc-abi implements Roc's C ABI layouts, refcounting, allocation tracking, and request
+# crash boundaries (`roc/abi`). It has zero external dependencies.
+
+[common]
+version = 2
+import_std = ["fs", "net", "process", "env", "terminate"]
+
+[sandbox]
+kind = "Bubblewrap"
+
+# What counts as which API, beyond cackle's built-in names.
+[api.fs]
+include = [
+    "cap-primitives::fs",
+    "cap-std::fs",
+    "rustix::fs",
+]
+exclude = [
+    "std::path",
+]
+
+[api.path_fs]
+include = [
+    "std::path::Path::exists",
+    "std::path::Path::try_exists",
+    "std::path::Path::is_file",
+    "std::path::Path::is_dir",
+    "std::path::Path::is_symlink",
+    "std::path::Path::metadata",
+    "std::path::Path::symlink_metadata",
+    "std::path::Path::canonicalize",
+    "std::path::Path::read_link",
+    "std::path::Path::read_dir",
+    "std::path::absolute",
+]
+
+[api.net]
+include = [
+    "cap-primitives::net",
+    "cap-std::net",
+    "mio::net",
+]
+
+[api.process]
+include = [
+    "rustix::process",
+]
+
+# Roc ABI memory layouts, allocation tracking, and inline-assembly request crash boundaries.
+# Runtime `terminate`: `out_of_memory` and `memory_limit_exceeded` exit the process outside a
+# request crash boundary. Test-only `env` and `process`: child-process test for thread-limit exit
+# and Linux request stack-overflow recovery.
+[pkg.ambit-roc-abi]
+allow_unsafe = true
+allow_apis = [
+    "terminate",
+]
+test.allow_apis = [
+    "env",
+    "process",
+]
