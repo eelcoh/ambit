@@ -221,7 +221,7 @@ unsafe fn ambit_roc_try_call(
     ctx: *mut c_void,
     stack_top: *mut u8,
 ) -> i32 {
-    assert!(stack_top.is_null() || cfg!(target_os = "linux"));
+    assert!(stack_top.is_null() || cfg!(target_os = "linux") || cfg!(target_os = "hermit"));
     // SAFETY: the caller supplies the live context and optional aligned stack.
     unsafe { ambit_roc_try_call_asm(registers, f, ctx, stack_top) }
 }

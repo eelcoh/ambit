@@ -7,8 +7,10 @@
   root workspace, and no core ambit crate ever depends on `roc/`.
 - **Targets & platforms**: `server` (container, Hermit unikernel, microVM), `tui`, and `cli`.
   `roc/abi` (`ambit-roc-abi`) provides Roc's C ABI value types (`RocStr`, `RocList`, `RocPair`,
-  `RocTry`), allocation tracking, request crash/timeout/memory-limit boundaries, and Linux
-  guard-page request stack isolation (`host_entry_shims!`).
+  `RocTry`), allocation tracking, request crash/timeout/memory-limit boundaries, and guard-page request stack isolation
+  (`host_entry_shims!`) on Linux and on Hermit x86-64. On Hermit it needs two kernel calls,
+  `sys_alloc_guarded_stack` and `sys_set_stack_fault_hook`, that punk's vendored Hermit 0.13.2
+  kernel adds (punk ADR 0011, Hermit amendment); without them a Hermit image does not link.
 - **Versioning**: `ambit-roc` releases follow semver from `roc-v0.1.0` across two public surfaces:
   its Rust crate API and its `.roc` platform API. Because Roc itself is pre-1.0, the ABI tracks
   the pinned compiler commit (`eelcoh/roc` `35166e0ce10c82cfefca6dc2e7552a1f5c94d70b`, shipped in

@@ -1,4 +1,11 @@
-//! Linux guard-page request stack isolation.
+//! Guard-page request stack isolation on Linux and on Hermit x86-64.
+//!
+//! On Hermit (ADR 0011, "Amendment: Hermit x86-64") there are no signals: the stacks come from
+//! the kernel's `sys_alloc_guarded_stack` and the kernel's `#PF` handler asks
+//! `hermit_sys::stack_fault_hook` (registered with `sys_set_stack_fault_hook`) before it aborts the
+//! task. Both calls are a patch punk carries on its vendored Hermit 0.13.2 kernel. The hook
+//! follows the same rules as the Linux `SIGSEGV` handler and resumes the task at
+//! `ambit_roc_hermit_resume`, which escapes to the request boundary.
 //!
 //! At server startup, [`install_request_stacks`] preallocates one 2 MiB owned stack (with a
 //! `PROT_NONE` lower guard) and one alternate signal stack per worker thread, and installs a
@@ -16,19 +23,27 @@
 //! therefore sees `disarm_depth > 0` and takes the fatal signal path, while a stack overflow in
 //! Roc's own frames escapes via [`super::ambit_roc_escape`] back to the host stack.
 
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
+#[cfg(any(
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
+    all(target_os = "hermit", target_arch = "x86_64")
 ))]
 mod linux {
-    use std::cell::{Cell, UnsafeCell};
+    use std::cell::Cell;
+    #[cfg(target_os = "linux")]
+    use std::cell::UnsafeCell;
+    #[cfg(target_os = "linux")]
     use std::ffi::c_void;
     use std::mem::{offset_of, size_of};
     use std::ptr;
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering, compiler_fence};
 
-    use crate::request::{Registers, ambit_roc_escape};
+    use crate::request::Registers;
+    #[cfg(target_os = "linux")]
+    use crate::request::ambit_roc_escape;
 
     /// Fixed usable stack budget per worker thread on Linux.
     pub const REQUEST_STACK_SIZE: usize = 2 * 1024 * 1024;
@@ -36,118 +51,126 @@ mod linux {
     /// and catches large unprobed single-frame decrements up to 64 KiB).
     const MIN_GUARD_SIZE: usize = 64 * 1024;
     /// Minimum alternate signal stack size per worker (well above x86-64/AArch64 `SIGSTKSZ`).
+    #[cfg(target_os = "linux")]
     const MIN_ALT_STACK_SIZE: usize = 64 * 1024;
     /// Maximum nested host entry shims supported per thread.
     const RET_STACK_CAP: usize = 16;
 
+    /// Applies `#[cfg(target_os = "linux")]` to each item: signals, `mmap` and libc.
+    macro_rules! linux_only {
+        ($($item:item)*) => { $( #[cfg(target_os = "linux")] $item )* };
+    }
+
     // Linux libc constants verified identical across x86_64/aarch64 and glibc/musl.
-    const SIGSEGV: i32 = 11;
-    const SIG_DFL: usize = 0;
-    const SIG_IGN: usize = 1;
-    const SA_SIGINFO: i32 = 0x4;
-    const SA_ONSTACK: i32 = 0x0800_0000;
-    const SA_RESETHAND: i32 = i32::MIN; // 0x8000_0000
-    const SS_DISABLE: i32 = 2;
-    const SIG_SETMASK: i32 = 2;
-    const SIG_UNBLOCK: i32 = 1;
-    const SEGV_MAPERR: i32 = 1;
-    const SEGV_ACCERR: i32 = 2;
-    const PROT_NONE: i32 = 0;
-    const PROT_READ: i32 = 1;
-    const PROT_WRITE: i32 = 2;
-    const MAP_PRIVATE: i32 = 0x02;
-    const MAP_ANONYMOUS: i32 = 0x20;
-    const MAP_FAILED: *mut c_void = !0usize as *mut c_void;
-    const SC_PAGESIZE: i32 = 30;
+    linux_only! {
+        const SIGSEGV: i32 = 11;
+        const SIG_DFL: usize = 0;
+        const SIG_IGN: usize = 1;
+        const SA_SIGINFO: i32 = 0x4;
+        const SA_ONSTACK: i32 = 0x0800_0000;
+        const SA_RESETHAND: i32 = i32::MIN; // 0x8000_0000
+        const SS_DISABLE: i32 = 2;
+        const SIG_SETMASK: i32 = 2;
+        const SIG_UNBLOCK: i32 = 1;
+        const SEGV_MAPERR: i32 = 1;
+        const SEGV_ACCERR: i32 = 2;
+        const PROT_NONE: i32 = 0;
+        const PROT_READ: i32 = 1;
+        const PROT_WRITE: i32 = 2;
+        const MAP_PRIVATE: i32 = 0x02;
+        const MAP_ANONYMOUS: i32 = 0x20;
+        const MAP_FAILED: *mut c_void = !0usize as *mut c_void;
+        const SC_PAGESIZE: i32 = 30;
 
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct SigSet([u64; 16]);
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        struct SigSet([u64; 16]);
 
-    impl SigSet {
-        const fn empty() -> Self {
-            Self([0; 16])
-        }
+        impl SigSet {
+            const fn empty() -> Self {
+                Self([0; 16])
+            }
 
-        fn add(&mut self, sig: i32) {
-            if sig > 0 {
-                let bit = (sig - 1) as usize;
-                let word = bit / 64;
-                if word < self.0.len() {
-                    self.0[word] |= 1u64 << (bit % 64);
+            fn add(&mut self, sig: i32) {
+                if sig > 0 {
+                    let bit = (sig - 1) as usize;
+                    let word = bit / 64;
+                    if word < self.0.len() {
+                        self.0[word] |= 1u64 << (bit % 64);
+                    }
                 }
             }
         }
-    }
 
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct SigAction {
-        sa_sigaction: usize,
-        sa_mask: SigSet,
-        sa_flags: i32,
-        _pad: i32,
-        sa_restorer: usize,
-    }
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        struct SigAction {
+            sa_sigaction: usize,
+            sa_mask: SigSet,
+            sa_flags: i32,
+            _pad: i32,
+            sa_restorer: usize,
+        }
 
-    impl SigAction {
-        const fn empty() -> Self {
-            Self {
-                sa_sigaction: 0,
-                sa_mask: SigSet::empty(),
-                sa_flags: 0,
-                _pad: 0,
-                sa_restorer: 0,
+        impl SigAction {
+            const fn empty() -> Self {
+                Self {
+                    sa_sigaction: 0,
+                    sa_mask: SigSet::empty(),
+                    sa_flags: 0,
+                    _pad: 0,
+                    sa_restorer: 0,
+                }
             }
         }
-    }
 
-    #[repr(C)]
-    struct StackT {
-        ss_sp: *mut c_void,
-        ss_flags: i32,
-        _pad: i32,
-        ss_size: usize,
-    }
+        #[repr(C)]
+        struct StackT {
+            ss_sp: *mut c_void,
+            ss_flags: i32,
+            _pad: i32,
+            ss_size: usize,
+        }
 
-    #[repr(C)]
-    struct SigInfo {
-        si_signo: i32,
-        si_errno: i32,
-        si_code: i32,
-        _pad: i32,
-        si_addr: *mut c_void,
-    }
+        #[repr(C)]
+        struct SigInfo {
+            si_signo: i32,
+            si_errno: i32,
+            si_code: i32,
+            _pad: i32,
+            si_addr: *mut c_void,
+        }
 
-    const _: () = assert!(size_of::<SigSet>() == 128);
-    const _: () = assert!(size_of::<SigAction>() == 152);
-    const _: () = assert!(offset_of!(SigAction, sa_sigaction) == 0);
-    const _: () = assert!(offset_of!(SigAction, sa_mask) == 8);
-    const _: () = assert!(offset_of!(SigAction, sa_flags) == 136);
-    const _: () = assert!(offset_of!(SigAction, sa_restorer) == 144);
-    const _: () = assert!(size_of::<StackT>() == 24);
-    const _: () = assert!(offset_of!(StackT, ss_sp) == 0);
-    const _: () = assert!(offset_of!(StackT, ss_flags) == 8);
-    const _: () = assert!(offset_of!(StackT, ss_size) == 16);
-    const _: () = assert!(offset_of!(SigInfo, si_code) == 8);
-    const _: () = assert!(offset_of!(SigInfo, si_addr) == 16);
+        const _: () = assert!(size_of::<SigSet>() == 128);
+        const _: () = assert!(size_of::<SigAction>() == 152);
+        const _: () = assert!(offset_of!(SigAction, sa_sigaction) == 0);
+        const _: () = assert!(offset_of!(SigAction, sa_mask) == 8);
+        const _: () = assert!(offset_of!(SigAction, sa_flags) == 136);
+        const _: () = assert!(offset_of!(SigAction, sa_restorer) == 144);
+        const _: () = assert!(size_of::<StackT>() == 24);
+        const _: () = assert!(offset_of!(StackT, ss_sp) == 0);
+        const _: () = assert!(offset_of!(StackT, ss_flags) == 8);
+        const _: () = assert!(offset_of!(StackT, ss_size) == 16);
+        const _: () = assert!(offset_of!(SigInfo, si_code) == 8);
+        const _: () = assert!(offset_of!(SigInfo, si_addr) == 16);
 
-    unsafe extern "C" {
-        fn mmap(
-            addr: *mut c_void,
-            length: usize,
-            prot: i32,
-            flags: i32,
-            fd: i32,
-            offset: isize,
-        ) -> *mut c_void;
-        fn mprotect(addr: *mut c_void, len: usize, prot: i32) -> i32;
-        fn munmap(addr: *mut c_void, len: usize) -> i32;
-        fn sysconf(name: i32) -> isize;
-        fn sigaltstack(ss: *const StackT, old_ss: *mut StackT) -> i32;
-        fn sigaction(signum: i32, act: *const SigAction, oldact: *mut SigAction) -> i32;
-        fn sigprocmask(how: i32, set: *const SigSet, oldset: *mut SigSet) -> i32;
-        fn raise(sig: i32) -> i32;
+        unsafe extern "C" {
+            fn mmap(
+                addr: *mut c_void,
+                length: usize,
+                prot: i32,
+                flags: i32,
+                fd: i32,
+                offset: isize,
+            ) -> *mut c_void;
+            fn mprotect(addr: *mut c_void, len: usize, prot: i32) -> i32;
+            fn munmap(addr: *mut c_void, len: usize) -> i32;
+            fn sysconf(name: i32) -> isize;
+            fn sigaltstack(ss: *const StackT, old_ss: *mut StackT) -> i32;
+            fn sigaction(signum: i32, act: *const SigAction, oldact: *mut SigAction) -> i32;
+            fn sigprocmask(how: i32, set: *const SigSet, oldset: *mut SigSet) -> i32;
+            fn raise(sig: i32) -> i32;
+        }
     }
 
     /// Per-thread state shared between Rust, the `SIGSEGV` handler, and the host entry shims.
@@ -326,28 +349,28 @@ mod linux {
         false
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[inline]
     unsafe fn interrupted_pc(ucontext: *const c_void) -> usize {
         // Verified against glibc and musl: `offsetof(ucontext_t, uc_mcontext.gregs[REG_RIP]) == 168`.
         unsafe { *ucontext.cast::<u8>().add(168).cast::<usize>() }
     }
 
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
     #[inline]
     unsafe fn interrupted_pc(ucontext: *const c_void) -> usize {
         // Verified against glibc and musl: `offsetof(ucontext_t, uc_mcontext.pc) == 440`.
         unsafe { *ucontext.cast::<u8>().add(440).cast::<usize>() }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[inline]
     unsafe fn uc_sigmask_ptr(ucontext: *const c_void) -> *const SigSet {
         // Verified against glibc and musl: `offsetof(ucontext_t, uc_sigmask) == 296`.
         unsafe { ucontext.cast::<u8>().add(296).cast::<SigSet>() }
     }
 
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
     #[inline]
     unsafe fn uc_sigmask_ptr(ucontext: *const c_void) -> *const SigSet {
         // Verified against glibc and musl: `offsetof(ucontext_t, uc_sigmask) == 40`.
@@ -355,12 +378,16 @@ mod linux {
     }
 
     struct Slot {
+        #[cfg(target_os = "linux")]
         mapping_base: *mut c_void,
+        #[cfg(target_os = "linux")]
         mapping_len: usize,
         guard_start: usize,
         guard_end: usize,
         stack_top: usize,
+        #[cfg(target_os = "linux")]
         alt_base: *mut c_void,
+        #[cfg(target_os = "linux")]
         alt_len: usize,
         in_use: AtomicBool,
     }
@@ -374,19 +401,29 @@ mod linux {
         slots: Box<[Slot]>,
     }
 
+    #[cfg(target_os = "linux")]
     struct OldActionCell(UnsafeCell<SigAction>);
     // SAFETY: written once before `OLD_ACTION_READY` is set with Release and before `sigaction`
     // installs our handler; read-only thereafter.
+    #[cfg(target_os = "linux")]
     unsafe impl Sync for OldActionCell {}
 
     static POOL: OnceLock<StackPool> = OnceLock::new();
+    #[cfg(target_os = "linux")]
     static OLD_ACTION: OldActionCell = OldActionCell(UnsafeCell::new(SigAction::empty()));
+    #[cfg(target_os = "linux")]
     static OLD_ACTION_READY: AtomicBool = AtomicBool::new(false);
 
     fn align_up(value: usize, align: usize) -> usize {
         (value + align - 1) & !(align - 1)
     }
 
+    #[cfg(target_os = "hermit")]
+    fn page_size() -> Result<usize, String> {
+        Ok(4096)
+    }
+
+    #[cfg(target_os = "linux")]
     fn page_size() -> Result<usize, String> {
         // SAFETY: `sysconf(_SC_PAGESIZE)` has no preconditions.
         let size = unsafe { sysconf(SC_PAGESIZE) };
@@ -400,6 +437,11 @@ mod linux {
         Ok(size)
     }
 
+    /// Hermit's guarded stacks are never freed (the kernel never hands out their range again).
+    #[cfg(target_os = "hermit")]
+    fn unmap_slots(_slots: &[Slot]) {}
+
+    #[cfg(target_os = "linux")]
     fn unmap_slots(slots: &[Slot]) {
         for slot in slots {
             // SAFETY: each slot holds live anonymous mappings created by `mmap`.
@@ -410,6 +452,34 @@ mod linux {
         }
     }
 
+    /// On Hermit the kernel maps the stack with a reserved, never-mapped guard below it
+    /// (`sys_alloc_guarded_stack`, punk's kernel patch). There is no alternate signal stack: the
+    /// `#PF` handler runs on the task's own IST1.
+    #[cfg(target_os = "hermit")]
+    fn allocate_slot(page: usize) -> Result<Slot, String> {
+        let guard_size = align_up(MIN_GUARD_SIZE.max(page), page);
+        let usable_size = align_up(REQUEST_STACK_SIZE, page);
+        let mut stack: *mut u8 = ptr::null_mut();
+        // SAFETY: `stack` is a valid out pointer; the kernel validates the sizes.
+        let rc =
+            unsafe { hermit_sys::sys_alloc_guarded_stack(usable_size, guard_size, &raw mut stack) };
+        if rc != 0 || stack.is_null() {
+            return Err(format!(
+                "sys_alloc_guarded_stack failed for request stack ({rc})"
+            ));
+        }
+        let guard_end = stack as usize;
+        let guard_start = guard_end - guard_size;
+        let stack_top = (guard_end + usable_size) & !15;
+        Ok(Slot {
+            guard_start,
+            guard_end,
+            stack_top,
+            in_use: AtomicBool::new(false),
+        })
+    }
+
+    #[cfg(target_os = "linux")]
     fn allocate_slot(page: usize) -> Result<Slot, String> {
         let guard_size = align_up(MIN_GUARD_SIZE.max(page), page);
         let usable_size = align_up(REQUEST_STACK_SIZE, page);
@@ -497,10 +567,38 @@ mod linux {
             &raw const ambit_roc_shim_return_end as usize,
         );
 
+        if let Err(err) = install_fault_handler() {
+            unmap_slots(&slots);
+            return Err(err);
+        }
+
+        let pool = StackPool {
+            slots: slots.into_boxed_slice(),
+        };
+        if POOL.set(pool).is_err() {
+            return Err("request stacks were installed concurrently".into());
+        }
+        Ok(())
+    }
+
+    /// Registers [`hermit_sys::stack_fault_hook`] with the kernel (once per process).
+    #[cfg(target_os = "hermit")]
+    fn install_fault_handler() -> Result<(), String> {
+        // SAFETY: the hook only reads always-mapped memory and never faults, locks or allocates.
+        let rc =
+            unsafe { hermit_sys::sys_set_stack_fault_hook(Some(hermit_sys::stack_fault_hook)) };
+        if rc != 0 {
+            return Err(format!("sys_set_stack_fault_hook failed ({rc})"));
+        }
+        Ok(())
+    }
+
+    /// Installs the process-wide `SIGSEGV` handler, chaining to the previous disposition.
+    #[cfg(target_os = "linux")]
+    fn install_fault_handler() -> Result<(), String> {
         let mut old = SigAction::empty();
         // SAFETY: querying the current `SIGSEGV` action without modifying it.
         if unsafe { sigaction(SIGSEGV, ptr::null(), &raw mut old) } != 0 {
-            unmap_slots(&slots);
             return Err("sigaction query for SIGSEGV failed".into());
         }
         // SAFETY: `OLD_ACTION` is written before our handler is installed and never mutated again.
@@ -512,15 +610,7 @@ mod linux {
         new.sa_flags = SA_SIGINFO | SA_ONSTACK;
         // SAFETY: `sigsegv_handler` has the `SA_SIGINFO` signature and is async-signal-safe.
         if unsafe { sigaction(SIGSEGV, &raw const new, ptr::null_mut()) } != 0 {
-            unmap_slots(&slots);
             return Err("sigaction install for SIGSEGV failed".into());
-        }
-
-        let pool = StackPool {
-            slots: slots.into_boxed_slice(),
-        };
-        if POOL.set(pool).is_err() {
-            return Err("request stacks were installed concurrently".into());
         }
         Ok(())
     }
@@ -538,14 +628,7 @@ mod linux {
             state.guard_end.store(0, Ordering::Relaxed);
             state.stack_top.store(0, Ordering::Relaxed);
             compiler_fence(Ordering::SeqCst);
-            let disable = StackT {
-                ss_sp: ptr::null_mut(),
-                ss_flags: SS_DISABLE,
-                _pad: 0,
-                ss_size: 0,
-            };
-            // SAFETY: `SS_DISABLE` detaches the alternate signal stack from this exiting thread.
-            if unsafe { sigaltstack(&raw const disable, ptr::null_mut()) } != 0 {
+            if !detach_alt_stack() {
                 // Keep the slot reserved rather than risking another thread reusing an active altstack.
                 return;
             }
@@ -553,6 +636,43 @@ mod linux {
                 pool.slots[self.0].in_use.store(false, Ordering::Release);
             }
         }
+    }
+
+    /// Installs this slot's alternate signal stack on the current thread. Hermit has no signals:
+    /// its `#PF` handler runs on the task's IST1.
+    #[cfg(target_os = "linux")]
+    fn attach_alt_stack(slot: &Slot) -> bool {
+        let alt = StackT {
+            ss_sp: slot.alt_base,
+            ss_flags: 0,
+            _pad: 0,
+            ss_size: slot.alt_len,
+        };
+        // SAFETY: `alt` points at this slot's live alternate signal stack mapping.
+        unsafe { sigaltstack(&raw const alt, ptr::null_mut()) == 0 }
+    }
+
+    #[cfg(target_os = "hermit")]
+    fn attach_alt_stack(_slot: &Slot) -> bool {
+        true
+    }
+
+    /// Detaches the current thread's alternate signal stack (`SS_DISABLE`).
+    #[cfg(target_os = "linux")]
+    fn detach_alt_stack() -> bool {
+        let disable = StackT {
+            ss_sp: ptr::null_mut(),
+            ss_flags: SS_DISABLE,
+            _pad: 0,
+            ss_size: 0,
+        };
+        // SAFETY: `SS_DISABLE` detaches the alternate signal stack from this thread.
+        unsafe { sigaltstack(&raw const disable, ptr::null_mut()) == 0 }
+    }
+
+    #[cfg(target_os = "hermit")]
+    fn detach_alt_stack() -> bool {
+        true
     }
 
     thread_local! {
@@ -581,14 +701,7 @@ mod linux {
         }) else {
             return Err("no request stack slot available for worker thread");
         };
-        let alt = StackT {
-            ss_sp: slot.alt_base,
-            ss_flags: 0,
-            _pad: 0,
-            ss_size: slot.alt_len,
-        };
-        // SAFETY: `alt` points at this slot's live alternate signal stack mapping.
-        if unsafe { sigaltstack(&raw const alt, ptr::null_mut()) } != 0 {
+        if !attach_alt_stack(slot) {
             slot.in_use.store(false, Ordering::Release);
             return Err("sigaltstack failed for worker thread");
         }
@@ -604,14 +717,7 @@ mod linux {
             state.guard_end.store(0, Ordering::Relaxed);
             state.stack_top.store(0, Ordering::Relaxed);
             compiler_fence(Ordering::SeqCst);
-            let disable = StackT {
-                ss_sp: ptr::null_mut(),
-                ss_flags: SS_DISABLE,
-                _pad: 0,
-                ss_size: 0,
-            };
-            // SAFETY: `SS_DISABLE` detaches the alternate signal stack before releasing the slot.
-            if unsafe { sigaltstack(&raw const disable, ptr::null_mut()) } == 0 {
+            if detach_alt_stack() {
                 slot.in_use.store(false, Ordering::Release);
             }
             return Err("worker thread is exiting");
@@ -630,7 +736,7 @@ mod linux {
         tls().guard_end.load(Ordering::Relaxed)
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub(crate) unsafe fn install_raw_sigaction(signum: i32, handler: extern "C" fn(i32)) -> i32 {
         let mut act = SigAction::empty();
         act.sa_sigaction = handler as *const () as usize;
@@ -672,6 +778,7 @@ mod linux {
     }
 
     /// Async-signal-safe `SIGSEGV` handler installed with `SA_SIGINFO | SA_ONSTACK`.
+    #[cfg(target_os = "linux")]
     extern "C" fn sigsegv_handler(sig: i32, info: *const SigInfo, ucontext: *mut c_void) {
         if sig == SIGSEGV && !info.is_null() && !ucontext.is_null() {
             // SAFETY: kernel supplies valid `siginfo_t` and `ucontext_t` for `SA_SIGINFO`.
@@ -710,6 +817,7 @@ mod linux {
         chain_fatal(sig, info, ucontext);
     }
 
+    #[cfg(target_os = "linux")]
     fn chain_fatal(sig: i32, info: *const SigInfo, ucontext: *mut c_void) {
         let old = if OLD_ACTION_READY.load(Ordering::Acquire) {
             // SAFETY: initialized once before the handler was installed.
@@ -743,6 +851,7 @@ mod linux {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn reset_to_default(sig: i32) {
         let mut dfl = SigAction::empty();
         dfl.sa_sigaction = SIG_DFL;
@@ -750,6 +859,7 @@ mod linux {
         unsafe { sigaction(sig, &raw const dfl, ptr::null_mut()) };
     }
 
+    #[cfg(target_os = "linux")]
     fn reset_to_default_and_unblock(sig: i32, ucontext: *mut c_void) {
         reset_to_default(sig);
         let mut set = SigSet::empty();
@@ -762,11 +872,97 @@ mod linux {
             sigprocmask(SIG_UNBLOCK, &raw const set, ptr::null_mut());
         }
     }
+
+    /// The Hermit side: punk's kernel patch (`platforms/server/hermit/vendor/hermit-rs/kernel`,
+    /// `src/syscalls/stack_guard.rs`) and the `#PF` hook it calls.
+    #[cfg(target_os = "hermit")]
+    mod hermit_sys {
+        use std::sync::atomic::{Ordering, compiler_fence};
+
+        use super::{is_in_shim, tls};
+        use crate::request::Registers;
+
+        /// `fn(fault_address, error_code, &mut rip, &mut rsp) -> bool`, as the kernel calls it.
+        pub(super) type StackFaultHook =
+            unsafe extern "C" fn(usize, u64, &mut u64, &mut u64) -> bool;
+
+        unsafe extern "C" {
+            pub(super) fn sys_alloc_guarded_stack(
+                size: usize,
+                guard: usize,
+                ret: *mut *mut u8,
+            ) -> i32;
+            pub(super) fn sys_set_stack_fault_hook(hook: Option<StackFaultHook>) -> i32;
+            static ambit_roc_hermit_resume: u8;
+        }
+
+        /// x86-64 `#PF` error code bit 0: the page was present (a protection violation). A guard
+        /// page is never mapped, so a fault in it always has this bit clear.
+        const PF_PROTECTION_VIOLATION: u64 = 1;
+
+        // Where the hook resumes the task: interrupts are back on (`iretq` restored `RFLAGS`),
+        // so take the boundary from `.tbss`, clear it, and escape like the Linux handler does.
+        std::arch::global_asm!(
+            ".text",
+            ".p2align 4",
+            ".globl ambit_roc_hermit_resume",
+            ".hidden ambit_roc_hermit_resume",
+            ".type ambit_roc_hermit_resume,@function",
+            "ambit_roc_hermit_resume:",
+            "mov r10, qword ptr fs:[0]",
+            "add r10, qword ptr [rip + ambit_roc_stack_tls@GOTTPOFF]",
+            "mov rdi, qword ptr [r10 + 0x10]",
+            "mov qword ptr [r10 + 0x10], 0",
+            "jmp ambit_roc_escape",
+            ".size ambit_roc_hermit_resume, . - ambit_roc_hermit_resume",
+        );
+
+        /// Called by the kernel's `#PF` handler on the faulting task's IST1, with interrupts off.
+        /// Recovers under the same rules as the Linux `SIGSEGV` handler: a not-present fault in
+        /// this worker's guard while recovery is armed, not disarmed by a host entry shim, and not
+        /// inside a shim. It reads only `.tbss` and the boundary's saved registers on the worker
+        /// stack, which are always mapped; it never locks, allocates or logs.
+        pub(super) unsafe extern "C" fn stack_fault_hook(
+            fault_address: usize,
+            error_code: u64,
+            rip: &mut u64,
+            rsp: &mut u64,
+        ) -> bool {
+            if error_code & PF_PROTECTION_VIOLATION != 0 {
+                return false;
+            }
+            let state = tls();
+            let armed = state.armed.load(Ordering::Relaxed) == 1;
+            let disarmed = state.disarm_depth.load(Ordering::Relaxed) != 0;
+            let boundary = state.boundary.load(Ordering::Relaxed) as *const Registers;
+            let guard_start = state.guard_start.load(Ordering::Relaxed);
+            let guard_end = state.guard_end.load(Ordering::Relaxed);
+            let in_guard =
+                guard_start != 0 && fault_address >= guard_start && fault_address < guard_end;
+            if !armed || disarmed || boundary.is_null() || !in_guard || is_in_shim(*rip as usize) {
+                return false;
+            }
+            // SAFETY: `boundary` is the live `Registers` of the active `ambit_roc_try_call`, on the
+            // worker's own stack; slot 6 is the stack pointer it saved before switching stacks.
+            let saved_rsp = unsafe { *boundary.cast::<u64>().add(6) };
+            state.armed.store(0, Ordering::Relaxed);
+            state.overflowed.store(1, Ordering::Relaxed);
+            compiler_fence(Ordering::SeqCst);
+            // Below the saved stack pointer the worker stack is unused while Roc runs on the owned
+            // stack: a safe place for the few instructions before the escape.
+            *rsp = (saved_rsp - 256) & !15;
+            *rip = &raw const ambit_roc_hermit_resume as u64;
+            true
+        }
+    }
 }
 
-#[cfg(not(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
+#[cfg(not(any(
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
+    all(target_os = "hermit", target_arch = "x86_64")
 )))]
 mod linux {
     use crate::request::Registers;
@@ -825,7 +1021,7 @@ macro_rules! host_entry_shims {
     ($names:ident, $register:ident, $start:ident, $end:ident, [ $($sym:ident),* $(,)? ]) => {
         pub const $names: &[&str] = &[ $(stringify!($sym)),* ];
 
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(all(any(target_os = "linux", target_os = "hermit"), target_arch = "x86_64"))]
         ::std::arch::global_asm!(
             ".text",
             ".p2align 4",
@@ -892,9 +1088,9 @@ macro_rules! host_entry_shims {
             concat!(stringify!($end), ":"),
         );
 
-        #[cfg(all(
-            target_os = "linux",
-            any(target_arch = "x86_64", target_arch = "aarch64")
+        #[cfg(any(
+            all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
+            all(target_os = "hermit", target_arch = "x86_64")
         ))]
         pub fn $register() {
             unsafe extern "C" {
@@ -907,9 +1103,9 @@ macro_rules! host_entry_shims {
             );
         }
 
-        #[cfg(not(all(
-            target_os = "linux",
-            any(target_arch = "x86_64", target_arch = "aarch64")
+        #[cfg(not(any(
+            all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
+            all(target_os = "hermit", target_arch = "x86_64")
         )))]
         pub fn $register() {}
     };
