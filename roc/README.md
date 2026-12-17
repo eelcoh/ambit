@@ -15,7 +15,7 @@
   microVM behind containerd (punk ADR 0020, amendment "one runtime in the app binary"). Its
   `runtime` module is the OCI runtime that `containerd-shim-runc-v2` calls as its `BinaryName`:
   a server's `main` calls `runtime::dispatch()` first, so the app binary is its own runtime, and
-  the node's `punk-microvm` is the same code with no app. It joins the task's network namespace,
+  the node's `punk-microvm` is the same code with no app. It joins the task's network namespace (or makes one, as runc does),
   connects a tap to the pod interface with `tc` mirred, puts the image's declared settings into
   MMDS v2 (cleared after the guest's "secrets loaded" line or a timeout), and turns the first
   SIGTERM into a graceful stop over the guest's serial input. Its `guest` module is the image's

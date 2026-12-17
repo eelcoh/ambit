@@ -11,7 +11,8 @@
 //!   logged and refused. Every call is appended to `<root>/punk-microvm-calls.log` (arguments
 //!   only, never the environment).
 //! - `create` checks the bundle (image contract, environment, network namespace), then starts
-//!   the supervisor (this binary, `__supervise`) and writes its pid to `--pid-file`. The
+//!   the supervisor (this binary, `__supervise`, in a new network namespace when the bundle
+//!   asks for one, as runc does) and writes its pid to `--pid-file`. The
 //!   supervisor is the task's process: see [`supervise`].
 //! - Host settings come from `punk-microvm-host.json` next to this binary, never from the
 //!   image: `firecracker` (path, default `firecracker` next to this binary), `vcpus` (1),
@@ -25,6 +26,7 @@ mod supervise;
 
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -257,10 +259,12 @@ fn create(global: &Global, args: &[String]) -> Result<(), String> {
     let image = bundle.image()?;
     let env = bundle.env(&image)?;
     let netns = bundle.network_namespace()?;
-    if !netns.exists() {
+    if let Some(path) = &netns
+        && !path.exists()
+    {
         return Err(format!(
             "network namespace {}: does not exist",
-            netns.display()
+            path.display()
         ));
     }
     host_settings()?;
@@ -282,12 +286,22 @@ fn create(global: &Global, args: &[String]) -> Result<(), String> {
         "dropped": env.dropped,
     });
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let child = Command::new(exe)
-        .arg(SUPERVISE)
-        .arg(&dir)
-        .stdin(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("supervisor: {e}"))?;
+    let mut command = Command::new(exe);
+    command.arg(SUPERVISE).arg(&dir).stdin(Stdio::null());
+    if netns.is_none() {
+        // A new network namespace for the task, made before `create` returns, so whoever
+        // configures it through the task's pid (`ctr run --cni`) finds it.
+        // SAFETY: unshare(2) in the child before exec.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::unshare(libc::CLONE_NEWNET) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    let child = command.spawn().map_err(|e| format!("supervisor: {e}"))?;
     let pid = child.id();
     // The supervisor outlives `create`: the shim (a subreaper) adopts and reaps it.
     std::mem::forget(child);

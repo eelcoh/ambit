@@ -1,7 +1,7 @@
 //! The supervisor: the task's process, from `start` until the guest stops.
 //!
 //! 1. Waits on `exec.fifo` until `start`.
-//! 2. Joins the task's network namespace and connects a tap to the pod's interface.
+//! 2. Joins the task's network namespace (or stays in the new one `create` made) and connects a tap to the pod's interface.
 //! 3. Runs Firecracker in the foreground (API socket, stdin piped, dies with the supervisor),
 //!    configures the VM through the API, puts the guest's settings into MMDS v2 and starts it.
 //! 4. Copies the guest's console to its stdout (the task's log) and reads it: on the "secrets
@@ -116,7 +116,9 @@ fn boot(dir: &Path) -> Result<Vm, String> {
     }
     let host = host_settings()?;
     let dns = bundle.dns_servers();
-    join_netns(&bundle.network_namespace()?)?;
+    if let Some(path) = bundle.network_namespace()? {
+        join_netns(&path)?;
+    }
     let pod = net::pod_interface()?;
     net::connect_tap(&pod)?;
     eprintln!(

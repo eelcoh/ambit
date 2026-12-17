@@ -101,24 +101,21 @@ impl Bundle {
         parse_image(&read_json(&path, MAX_IMAGE_FILE)?, |p| self.in_rootfs(p))
     }
 
-    /// The task's network namespace, which the runtime joins. Host networking (no network
-    /// namespace) and a namespace the runtime would have to create are refused: the pod's
-    /// namespace comes from CNI, or from whoever made the bundle.
-    pub fn network_namespace(&self) -> Result<PathBuf, String> {
+    /// The task's network namespace: `Some(path)` to join one that exists (a Kubernetes pod's,
+    /// from CNI), `None` for a new one the runtime creates, as runc does (`ctr run --cni`
+    /// then configures it through the task's pid before `start`). Host networking (no network
+    /// namespace) is refused.
+    pub fn network_namespace(&self) -> Result<Option<PathBuf>, String> {
         let namespaces = self.spec["linux"]["namespaces"].as_array();
         let network = namespaces
             .into_iter()
             .flatten()
             .find(|ns| ns["type"] == "network")
             .ok_or("host networking is not supported: the task needs its own network namespace")?;
-        let path = network["path"].as_str().unwrap_or_default();
-        if path.is_empty() {
-            return Err(
-                "the task's network namespace must exist already (a path in linux.namespaces)"
-                    .into(),
-            );
-        }
-        Ok(PathBuf::from(path))
+        Ok(network["path"]
+            .as_str()
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from))
     }
 
     /// Up to two DNS servers from the file mounted at `/etc/resolv.conf` (the pod's), if any.
