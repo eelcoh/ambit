@@ -42,11 +42,7 @@ impl<'a> Api<'a> {
         stream
             .write_all(request.as_bytes())
             .map_err(|e| fail(e.to_string()))?;
-        let mut response = Vec::new();
-        stream
-            .take(MAX_RESPONSE as u64)
-            .read_to_end(&mut response)
-            .map_err(|e| fail(e.to_string()))?;
+        let response = read_response(&mut stream).map_err(fail)?;
         let (status, message) = parse_response(&response).map_err(fail)?;
         if (200..300).contains(&status) {
             Ok(())
@@ -54,6 +50,42 @@ impl<'a> Api<'a> {
             Err(fail(format!("{status} {message}")))
         }
     }
+}
+
+/// Reads one response: the head, then `Content-Length` bytes of body. Firecracker keeps the
+/// connection open after answering, so reading to the end would wait for the timeout.
+fn read_response(stream: &mut impl Read) -> Result<Vec<u8>, String> {
+    let mut response = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        if let Some(end) = find(&response, b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&response[..end]).to_ascii_lowercase();
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|n| n.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if length > MAX_RESPONSE {
+                return Err("response too large".into());
+            }
+            if response.len() >= end + 4 + length {
+                response.truncate(end + 4 + length);
+                return Ok(response);
+            }
+        }
+        if response.len() > MAX_RESPONSE {
+            return Err("response too large".into());
+        }
+        let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok(response);
+        }
+        response.extend_from_slice(&chunk[..n]);
+    }
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 /// The status code, and Firecracker's `fault_message` (or the body) for an error.
@@ -120,17 +152,20 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         let server = thread::spawn(move || {
             let mut requests = Vec::new();
+            let mut held = Vec::new();
             for answer in [
                 "HTTP/1.1 204 No Content\r\n\r\n",
-                "HTTP/1.1 400 Bad Request\r\n\r\n{\"fault_message\":\"bad mmds\"}",
+                "HTTP/1.1 400 Bad Request\r\nContent-Length: 28\r\n\r\n{\"fault_message\":\"bad mmds\"}",
             ] {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut buf = [0u8; 4096];
                 let n = stream.read(&mut buf).unwrap();
                 requests.push(String::from_utf8_lossy(&buf[..n]).into_owned());
                 stream.write_all(answer.as_bytes()).unwrap();
+                // Firecracker keeps the connection open after answering.
+                held.push(stream);
             }
-            requests
+            (requests, held)
         });
         let api = Api::new(&socket);
         api.put("/machine-config", &serde_json::json!({"vcpu_count": 1}))
@@ -139,7 +174,7 @@ mod tests {
             .put("/mmds", &serde_json::json!({"secret": "marker-7f3a"}))
             .unwrap_err();
         assert_eq!(err, "Firecracker API PUT /mmds: 400 bad mmds");
-        let requests = server.join().unwrap();
+        let (requests, _held) = server.join().unwrap();
         assert!(requests[0].starts_with("PUT /machine-config HTTP/1.1\r\n"));
         assert!(requests[0].ends_with("{\"vcpu_count\":1}"));
         let _ = std::fs::remove_dir_all(&dir);
