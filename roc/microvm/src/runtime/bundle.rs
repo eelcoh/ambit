@@ -61,10 +61,7 @@ impl Bundle {
     pub fn open(dir: &Path) -> Result<Self, String> {
         let spec = read_json(&dir.join("config.json"), MAX_SPEC)?;
         let root = spec["root"]["path"].as_str().unwrap_or("rootfs");
-        let rootfs = dir.join(root);
-        let rootfs = rootfs
-            .canonicalize()
-            .map_err(|e| format!("rootfs {}: {e}", rootfs.display()))?;
+        let rootfs = rootfs_in(dir, root)?;
         Ok(Self { spec, rootfs })
     }
 
@@ -119,6 +116,8 @@ impl Bundle {
     }
 
     /// Up to two DNS servers from the file mounted at `/etc/resolv.conf` (the pod's), if any.
+    /// The mount source is a node path from `config.json` (written by containerd); only IPv4
+    /// `nameserver` addresses are taken from it, so even a wrong path can't leak more.
     pub fn dns_servers(&self) -> Vec<Ipv4Addr> {
         let source = self.spec["mounts"]
             .as_array()
@@ -143,6 +142,23 @@ impl Bundle {
             .collect();
         sort_env(&entries, &image.settings)
     }
+}
+
+/// The rootfs, which must resolve inside the bundle (ADR 0020, amendment point 2): an absolute
+/// or `..` `root.path` would make any directory on the node the "image", and the runtime runs
+/// as root.
+fn rootfs_in(dir: &Path, root: &str) -> Result<PathBuf, String> {
+    let dir = dir
+        .canonicalize()
+        .map_err(|e| format!("bundle {}: {e}", dir.display()))?;
+    let rootfs = dir.join(root);
+    let rootfs = rootfs
+        .canonicalize()
+        .map_err(|e| format!("rootfs {}: {e}", rootfs.display()))?;
+    if rootfs == dir || !rootfs.starts_with(&dir) {
+        return Err(format!("rootfs {root}: not inside the bundle"));
+    }
+    Ok(rootfs)
 }
 
 fn parse_image(
@@ -275,6 +291,25 @@ mod tests {
         assert_eq!(env.dropped, ["PATH", "KUBERNETES_SERVICE_HOST", "NOVALUE"]);
         assert!(sort_env(&["PORT=80 -ip 1.2.3.4"], &settings).is_err());
         assert!(sort_env(&["PORT=0"], &settings).is_err());
+    }
+
+    #[test]
+    fn the_rootfs_must_be_inside_the_bundle() {
+        let base = std::env::temp_dir().join(format!("ambit-rootfs-{}", std::process::id()));
+        let bundle = base.join("bundle");
+        fs::create_dir_all(bundle.join("rootfs")).unwrap();
+        fs::create_dir_all(base.join("outside")).unwrap();
+        let canonical = bundle.canonicalize().unwrap();
+        assert_eq!(
+            rootfs_in(&bundle, "rootfs").unwrap(),
+            canonical.join("rootfs")
+        );
+        let outside = base.join("outside").canonicalize().unwrap();
+        for bad in [outside.to_str().unwrap(), "../outside", ".", "rootfs/../.."] {
+            let err = rootfs_in(&bundle, bad).unwrap_err();
+            assert!(err.contains("not inside the bundle"), "{bad}: {err}");
+        }
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

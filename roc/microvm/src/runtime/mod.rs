@@ -37,15 +37,6 @@ use bundle::Bundle;
 
 const DEFAULT_ROOT: &str = "/run/punk-microvm";
 const VERBS: &[&str] = &["create", "start", "state", "kill", "delete"];
-const GLOBAL_FLAGS: &[&str] = &[
-    "--root",
-    "--log",
-    "--log-format",
-    "--debug",
-    "--systemd-cgroup",
-    "--version",
-    "-v",
-];
 const SUPERVISE: &str = "__supervise";
 
 /// Runs a runtime call when the program's arguments are one, and returns its exit status.
@@ -62,11 +53,34 @@ pub fn run(args: &[String]) -> Option<i32> {
         let dir = PathBuf::from(args.get(1).cloned().unwrap_or_default());
         return Some(supervise::supervise(&dir));
     }
-    let (name, _) = split_flag(first);
-    if !VERBS.contains(&first.as_str()) && !GLOBAL_FLAGS.contains(&name) {
-        return None;
+    is_runtime_call(args).then(|| cli(args))
+}
+
+/// A runtime call is `--version` (or `-v`) on its own, or known global flags followed by a
+/// runc verb. Anything else, an unknown flag included, leaves the arguments to the app.
+fn is_runtime_call(args: &[String]) -> bool {
+    if let [only] = args
+        && (only == "--version" || only == "-v")
+    {
+        return true;
     }
-    Some(cli(args))
+    let mut rest = args;
+    while let Some(first) = rest.first() {
+        if !first.starts_with('-') {
+            return VERBS.contains(&first.as_str());
+        }
+        let (name, inline) = split_flag(first);
+        match name {
+            "--root" | "--log" | "--log-format" if inline.is_none() => {
+                rest = &rest[rest.len().min(2)..];
+            }
+            "--root" | "--log" | "--log-format" | "--debug" | "--systemd-cgroup" => {
+                rest = &rest[1..];
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 struct Global {
@@ -512,16 +526,44 @@ mod tests {
         assert_eq!(run(&strings(&["--version"])), Some(0));
         let root = std::env::temp_dir().join(format!("ambit-rt-{}", std::process::id()));
         let root = root.to_string_lossy().into_owned();
-        assert_eq!(
-            run(&strings(&["--root", &root, "frobnicate", "x"])),
-            Some(1)
-        );
+        assert_eq!(run(&strings(&["--root", &root, "frobnicate", "x"])), None);
+        assert_eq!(run(&strings(&["--debug"])), None);
+        assert_eq!(run(&strings(&["-v", "x"])), None);
         assert_eq!(run(&strings(&["--root", &root, "state", "nope"])), Some(1));
         assert_eq!(
             run(&strings(&["--root", &root, "state", "../etc"])),
             Some(1)
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_runtime_call_needs_a_verb() {
+        assert!(is_runtime_call(&strings(&["start", "id"])));
+        assert!(is_runtime_call(&strings(&[
+            "--root",
+            "/run/containerd/runc/default",
+            "--log",
+            "/run/x/log.json",
+            "--log-format",
+            "json",
+            "--systemd-cgroup",
+            "create",
+            "--bundle",
+            "/b",
+            "--pid-file",
+            "/b/init.pid",
+            "id",
+        ])));
+        assert!(is_runtime_call(&strings(&[
+            "--root=/r",
+            "kill",
+            "id",
+            "15"
+        ])));
+        assert!(!is_runtime_call(&strings(&["--port", "8080", "start"])));
+        assert!(!is_runtime_call(&strings(&["--root", "/r"])));
+        assert!(!is_runtime_call(&strings(&["--root", "start"])));
     }
 
     #[test]
