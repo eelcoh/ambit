@@ -56,7 +56,7 @@ fn json(program: &str, args: &[&str]) -> Result<Value, String> {
 /// Reads the pod's interface: `eth0` if it has an IPv4 address, else the only other one that
 /// does (never the tap of an earlier task in the same namespace).
 pub fn pod_interface() -> Result<PodNet, String> {
-    let links = json("ip", &["-j", "-4", "addr", "show"])?;
+    let links = json("ip", &["-j", "addr", "show"])?;
     let routes = json("ip", &["-j", "-4", "route", "show", "default"])?;
     pick(&links, &routes)
 }
