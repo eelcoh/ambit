@@ -19,3 +19,30 @@ What each program built here contains, and what runs while it's built. Generated
 
 | ships | version | from | lines | may use | build script may use |
 |---|---|---|--:|---|---|
+
+## `ambit-roc-microvm`, for x86_64-unknown-linux-gnu
+
+9 crates ship: 0 from this workspace, 9 from outside it with 186,995 lines of Rust. 0 more run at build time.
+
+| ships | version | from | lines | may use | build script may use |
+|---|---|---|--:|---|---|
+| ambit-server | 0.1.0 | path | 11 |  | - |
+| bytes | 1.12.1 | crates.io | 8,964 | unsafe | - |
+| http | 1.5.0 | crates.io | 13,051 | unsafe | - |
+| itoa | 1.0.18 | crates.io | 433 | unsafe | - |
+| libc | 0.2.190 | crates.io | 121,763 | unsafe | env, process |
+| memchr | 2.8.3 | crates.io | 13,442 | unsafe | - |
+| serde_core | 1.0.230 | crates.io | 10,935 | unsafe | env, fs, process |
+| serde_json | 1.0.153 | crates.io | 16,511 | unsafe | env |
+| zmij | 1.0.23 | crates.io | 1,885 | unsafe | env, process, terminate |
+
+## `ambit-roc-microvm`, for x86_64-unknown-hermit
+
+4 crates ship: 0 from this workspace, 4 from outside it with 22,459 lines of Rust. 0 more run at build time.
+
+| ships | version | from | lines | may use | build script may use |
+|---|---|---|--:|---|---|
+| ambit-server | 0.1.0 | path | 11 |  | - |
+| bytes | 1.12.1 | crates.io | 8,964 | unsafe | - |
+| http | 1.5.0 | crates.io | 13,051 | unsafe | - |
+| itoa | 1.0.18 | crates.io | 433 | unsafe | - |
