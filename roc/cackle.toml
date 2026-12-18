@@ -62,3 +62,74 @@ test.allow_apis = [
     "env",
     "process",
 ]
+
+# The microVM runtime (`roc/microvm`, punk ADR 0020): it runs on the node as root, as the OCI
+# runtime containerd's shim calls. `unsafe` for setns, mkfifo, kill, signal handlers and
+# PR_SET_PDEATHSIG; `fs` for the bundle, the state directory and the Firecracker log; `process`
+# for the supervisor, Firecracker, `ip` and `tc`, and the guest's exit after draining; `env` for
+# its own path and arguments. (Firecracker's API socket is a Unix socket, not `net`.)
+[pkg.ambit-roc-microvm]
+allow_unsafe = true
+allow_apis = [
+    "env",
+    "fs",
+    "path_fs",
+    "process",
+]
+
+# Dependencies of ambit-roc-microvm, as in the root workspace's cackle.toml: the server
+# contract (`ambit-server`, `http`) and, for the Linux runtime only, `libc` and `serde_json`.
+[pkg.unicode-ident]
+allow_unsafe = true
+
+[pkg.itoa]
+allow_unsafe = true
+
+[pkg.proc-macro2]
+allow_unsafe = true
+
+[pkg.quote]
+
+[pkg.bytes]
+allow_unsafe = true
+
+[pkg.libc]
+build.allow_apis = [
+    "env",
+    "process",
+]
+allow_unsafe = true
+
+[pkg.http]
+allow_unsafe = true
+
+[pkg.syn]
+allow_unsafe = true
+
+[pkg.serde_derive]
+allow_proc_macro = true
+
+[pkg.serde_core]
+build.allow_apis = [
+    "env",
+    "fs",
+    "process",
+]
+allow_unsafe = true
+
+[pkg.zmij]
+build.allow_apis = [
+    "env",
+    "process",
+    "terminate",
+]
+allow_unsafe = true
+
+[pkg.serde_json]
+build.allow_apis = [
+    "env",
+]
+allow_unsafe = true
+
+[pkg.memchr]
+allow_unsafe = true
