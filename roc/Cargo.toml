@@ -6,6 +6,7 @@ members = [
 ]
 exclude = [
     "tests/abi-roundtrip",
+    "tests/microvm-shutdown",
 ]
 
 [workspace.package]
