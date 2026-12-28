@@ -10,7 +10,7 @@ use std::net::{Shutdown as NetShutdown, SocketAddr, TcpListener, TcpStream};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TrySendError};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,13 +22,14 @@ pub const MAX_BODY: usize = 1024 * 1024;
 /// Request line plus headers; larger gets 431.
 pub const MAX_HEAD: usize = 16 * 1024;
 /// Default grace period for draining in-flight requests after shutdown is triggered.
-/// Kept below Cloud Run's 10 s kill timeout so callers can subtract flush overhead if needed.
-pub const DEFAULT_SHUTDOWN_DEADLINE: Duration = Duration::from_secs(10);
+/// Leaves 2 s for `on_drain` (e.g. telemetry flush) inside Cloud Run's 10 s kill timeout
+/// (`8 s drain + 2 s flush = 10 s`).
+pub const DEFAULT_SHUTDOWN_DEADLINE: Duration = Duration::from_secs(8);
 const MAX_HEADERS: usize = 64;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const DEADLINE: Duration = Duration::from_secs(30);
 const STACK_SIZE: usize = 256 * 1024;
-const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(25);
+const WAKE_CONNECT_TIMEOUT: Duration = Duration::from_millis(50);
 
 pub struct Listen {
     pub addr: SocketAddr,
@@ -38,11 +39,12 @@ pub struct Listen {
     pub queue: usize,
 }
 
-/// Lock-free handle that asks [`serve_with_shutdown`] to stop accepting new connections and drain
-/// in-flight requests.
+/// Handle that asks [`serve_with_shutdown`] to stop accepting new connections and drain in-flight
+/// requests.
 #[derive(Clone, Default)]
 pub struct Shutdown {
     triggered: Arc<AtomicBool>,
+    wake_addr: Arc<OnceLock<SocketAddr>>,
 }
 
 impl Shutdown {
@@ -50,14 +52,32 @@ impl Shutdown {
         Self::default()
     }
 
-    /// Begins graceful shutdown. Safe to call repeatedly or from any thread.
+    /// Begins graceful shutdown. Safe to call repeatedly or from any thread (not async-signal-safe;
+    /// call it from a signal-handling thread rather than a raw signal handler).
+    ///
+    /// Performs a best-effort loopback connect to wake the blocking `accept` loop without polling.
     pub fn trigger(&self) {
         self.triggered.store(true, Ordering::Release);
+        if let Some(&addr) = self.wake_addr.get() {
+            let _ = TcpStream::connect_timeout(&addr, WAKE_CONNECT_TIMEOUT);
+        }
     }
 
     /// Returns `true` once [`Shutdown::trigger`] has been called.
     pub fn is_triggered(&self) -> bool {
         self.triggered.load(Ordering::Acquire)
+    }
+}
+
+fn wake_target(addr: SocketAddr) -> SocketAddr {
+    match addr {
+        SocketAddr::V4(v4) if v4.ip().is_unspecified() => {
+            SocketAddr::new(std::net::Ipv4Addr::LOCALHOST.into(), v4.port())
+        }
+        SocketAddr::V6(v6) if v6.ip().is_unspecified() => {
+            SocketAddr::new(std::net::Ipv6Addr::LOCALHOST.into(), v6.port())
+        }
+        other => other,
     }
 }
 
@@ -113,7 +133,10 @@ pub fn serve(handler: impl Handler, listen: Listen) -> io::Result<()> {
 /// to `deadline` for in-flight requests to finish, runs `on_drain` (for example to flush
 /// telemetry), and returns `Ok(())`.
 ///
-/// Queued connections that have not started handling yet receive `503 Service Unavailable`.
+/// Queued connections that have not started handling yet receive `503 Service Unavailable` from
+/// worker threads; if the caller exits right after `serve_with_shutdown` returns, those responses
+/// may simply be closed. `on_drain` runs even when `deadline` expires with requests still in
+/// flight.
 pub fn serve_with_shutdown(
     handler: impl Handler,
     listen: Listen,
@@ -132,8 +155,8 @@ fn serve_inner(
     on_drain: impl FnOnce(),
 ) -> io::Result<()> {
     let listener = TcpListener::bind(listen.addr)?;
-    if shutdown.is_some() {
-        listener.set_nonblocking(true)?;
+    if let Some(ref stop) = shutdown {
+        let _ = stop.wake_addr.set(wake_target(listener.local_addr()?));
     }
     let (tx, rx) = mpsc::sync_channel::<TcpStream>(listen.queue);
     let rx = Arc::new(Mutex::new(rx));
@@ -179,13 +202,14 @@ fn serve_inner(
             }
             match listener.accept() {
                 Ok((stream, _)) => {
-                    let _ = stream.set_nonblocking(false);
+                    if stop.is_triggered() {
+                        // Either the wake-up connection from trigger() or a racer during shutdown.
+                        drop(stream);
+                        break;
+                    }
                     if let Err(TrySendError::Full(stream)) = tx.try_send(stream) {
                         overloaded(stream);
                     }
-                }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(SHUTDOWN_POLL_INTERVAL);
                 }
                 Err(e) => tracing::warn!(error = %e, "accept failed"),
             }
@@ -717,5 +741,73 @@ mod tests {
         );
         let _ = release_tx.send(());
         let _ = client.join();
+    }
+
+    struct OkHandler;
+
+    impl Handler for OkHandler {
+        fn handle(&self, _request: Request) -> Response {
+            Response::new(b"ok".to_vec())
+        }
+    }
+
+    #[test]
+    fn shutdown_handle_accepts_without_poll_delay() {
+        assert_eq!(DEFAULT_SHUTDOWN_DEADLINE, Duration::from_secs(8));
+        assert_eq!(
+            wake_target("0.0.0.0:8080".parse().unwrap()),
+            "127.0.0.1:8080".parse().unwrap()
+        );
+        assert_eq!(
+            wake_target("[::]:8080".parse().unwrap()),
+            "[::1]:8080".parse().unwrap()
+        );
+
+        let addr = free_addr();
+        let shutdown = Shutdown::new();
+        let server_shutdown = shutdown.clone();
+        let server = thread::spawn(move || {
+            serve_with_shutdown(
+                OkHandler,
+                Listen {
+                    addr,
+                    threads: 2,
+                    queue: 4,
+                },
+                server_shutdown,
+                DEFAULT_SHUTDOWN_DEADLINE,
+                || {},
+            )
+            .unwrap();
+        });
+
+        // Warm up until the listener is ready.
+        let mut first = connect_retry(addr);
+        first
+            .write_all(b"GET /warm HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut reply = String::new();
+        first.read_to_string(&mut reply).unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
+
+        // With the old 25 ms poll loop, 20 idle sequential requests would take ~250-500 ms.
+        let start = Instant::now();
+        for _ in 0..20 {
+            let mut stream = TcpStream::connect(addr).unwrap();
+            stream
+                .write_all(b"GET /fast HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .unwrap();
+            let mut resp = String::new();
+            stream.read_to_string(&mut resp).unwrap();
+            assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"), "{resp}");
+        }
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(150),
+            "20 sequential requests took too long ({elapsed:?}), accept may be polling"
+        );
+
+        shutdown.trigger();
+        server.join().unwrap();
     }
 }
