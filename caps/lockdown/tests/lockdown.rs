@@ -8,6 +8,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -143,6 +144,27 @@ fn child() {
                 ok_or_refused(std::fs::read_dir(".")),
             );
         }
+        "unix" => {
+            let allowed = dir.join("box/allowed.sock");
+            let other = dir.join("box/other.sock");
+            lock(Lockdown::new().allow(&Grant::UnixSocket(allowed.clone())));
+            say(
+                "connect to the granted socket",
+                ok_or_refused(UnixStream::connect(&allowed)),
+            );
+            say(
+                "connect to another socket",
+                ok_or_refused(UnixStream::connect(&other)),
+            );
+            say(
+                "read outside",
+                ok_or_refused(std::fs::read(dir.join("outside.txt"))),
+            );
+            say(
+                "tcp connect",
+                ok_or_refused(TcpStream::connect(("127.0.0.1", port("ALLOWED")))),
+            );
+        }
         other => panic!("no case {other}"),
     }
 }
@@ -214,4 +236,42 @@ fn nothing_granted_means_no_network_and_no_programs() {
     listener.set_nonblocking(true).unwrap();
     let _ = listener.accept().map(|(mut s, _)| s.read(&mut buf));
     let _ = std::io::stdout().flush();
+}
+
+#[test]
+fn only_granted_unix_socket() {
+    let dir = world("unix");
+    let allowed = UnixListener::bind(dir.join("box/allowed.sock")).unwrap();
+    let other = UnixListener::bind(dir.join("box/other.sock")).unwrap();
+    let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = tcp.local_addr().unwrap().port().to_string();
+    let lines = locked("unix", &dir, &[("ALLOWED", port)]);
+    // Landlock ResolveUnix needs ABI v9; an older kernel skips it.
+    if lines[0] == "locked: partly" && lines[2] == "connect to another socket: ok" {
+        eprintln!("this kernel doesn't lock Unix domain sockets: skipped");
+        return;
+    }
+    assert_eq!(
+        lines[1..],
+        [
+            "connect to the granted socket: ok",
+            "connect to another socket: refused",
+            "read outside: refused",
+            "tcp connect: refused",
+        ]
+    );
+    drop((allowed, other, tcp));
+}
+
+#[test]
+fn unix_socket_grant_refuses_directory() {
+    let dir = world("unix-dir");
+    let err = Lockdown::new()
+        .allow(&Grant::UnixSocket(dir.join("box")))
+        .apply()
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("not a Unix domain socket"),
+        "{err}"
+    );
 }
