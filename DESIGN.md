@@ -506,7 +506,8 @@ separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own C
 - **Lockdown on Linux: works for every native program.** `caps/lockdown` (`ambit-lockdown`):
   the wiring collects what each native capability reaches (`Grants`) and locks before the app
   runs. Landlock (ABI up to v9, best effort below): files and folders granted, read or
-  read-write, nothing else readable; TCP connect and listen by port; signals and abstract
+  read-write, nothing else readable; TCP connect and listen by port; explicit Unix domain sockets
+  (`Grant::UnixSocket`, Landlock `ResolveUnix` on that path only); signals and abstract
   sockets scoped. seccomp: no `execve` unless granted, no ptrace, mount, namespaces, bpf,
   io_uring, kernel modules or keys; no internet sockets without a network grant. `keep` (named
   files read-only, named folders, `--into` made first) and `up` (each named origin's port and

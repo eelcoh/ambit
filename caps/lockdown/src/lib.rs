@@ -11,6 +11,7 @@
 //! - **Files** (Landlock): only the files and folders granted, read or read-write. Everything
 //!   else on the disk is refused, reading included.
 //! - **TCP** (Landlock): connecting and listening only on the ports granted.
+//! - **Unix sockets** (Landlock): connecting only to the socket paths granted.
 //! - **Signals and abstract sockets** (Landlock scopes): only within the program.
 //! - **System calls** (seccomp): never starting programs, debugging other
 //!   processes, loading kernel code or mounting; with no network grant, no internet sockets at
@@ -39,6 +40,8 @@ pub enum Grant {
     Connect(u16),
     /// Listen for TCP connections on this port.
     Listen(u16),
+    /// Connect to this pathname Unix domain socket (Landlock `ResolveUnix` on that path only).
+    UnixSocket(PathBuf),
     /// Look up names: the system resolver's files, libraries and socket, and UDP.
     Resolve,
     /// Internet sockets for UDP (any port: Landlock doesn't cover UDP), for discovery on the
@@ -336,6 +339,7 @@ mod imp {
     pub fn apply(grants: &[Grant]) -> Result<Locked, LockError> {
         let err = |what: &str, e: &dyn fmt::Display| LockError(format!("{what}: {e}"));
         let mut fs: Vec<(PathBuf, BitFlags<AccessFs>)> = Vec::new();
+        let mut unix_sockets: Vec<PathBuf> = Vec::new();
         let mut net: Vec<(u16, AccessNet)> = Vec::new();
         let mut inet = false;
         for grant in grants {
@@ -350,6 +354,7 @@ mod imp {
                     net.push((*port, AccessNet::BindTcp));
                     inet = true;
                 }
+                Grant::UnixSocket(path) => unix_sockets.push(path.clone()),
                 Grant::Resolve => {
                     inet = true;
                     for path in RESOLVER_FILES {
@@ -389,6 +394,22 @@ mod imp {
             let fd = PathFd::new(path).map_err(|e| err(&path.display().to_string(), &e))?;
             ruleset = ruleset
                 .add_rule(PathBeneath::new(fd, access))
+                .map_err(|e| err(&path.display().to_string(), &e))?;
+        }
+        for path in &unix_sockets {
+            use std::os::unix::fs::FileTypeExt;
+            let Ok(meta) = std::fs::metadata(path) else {
+                continue;
+            };
+            if !meta.file_type().is_socket() {
+                return Err(LockError(format!(
+                    "{}: not a Unix domain socket",
+                    path.display()
+                )));
+            }
+            let fd = PathFd::new(path).map_err(|e| err(&path.display().to_string(), &e))?;
+            ruleset = ruleset
+                .add_rule(PathBeneath::new(fd, AccessFs::ResolveUnix))
                 .map_err(|e| err(&path.display().to_string(), &e))?;
         }
         for (port, access) in &net {
