@@ -12,14 +12,19 @@
 
 use std::io::{self, BufRead};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ambit_server::http::{StatusCode, header};
 use ambit_server::{Handler, Request, Response};
 
 use crate::contract::{SECRETS_LOADED, SHUTDOWN};
+
+/// Maximum time to drain handlers before starting the shutdown callback.
+pub const DEFAULT_DRAIN_TIMEOUT: Duration = Duration::from_secs(8);
+/// Hard limit on the best-effort callback, enforced by an independent exit thread.
+pub const SHUTDOWN_CALLBACK_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Tells the runtime the settings are loaded (see the module docs).
 pub fn secrets_loaded() {
@@ -49,6 +54,19 @@ impl Drain {
         self.running.load(Ordering::SeqCst)
     }
 
+    /// Waits until all handlers finish or the deadline expires. Call after [`start`](Self::start).
+    /// A false result means requests remain in flight; they cannot delay shutdown indefinitely.
+    pub fn wait_idle_until(&self, deadline: Instant) -> bool {
+        while self.running() > 0 {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return false;
+            }
+            thread::sleep(remaining.min(Duration::from_millis(10)));
+        }
+        true
+    }
+
     /// Waits until no request is in the handler. Call after [`start`](Self::start).
     pub fn wait_idle(&self) {
         while self.running() > 0 {
@@ -76,20 +94,71 @@ impl<H: Handler> Draining<H> {
         Arc::clone(&self.drain)
     }
 
-    /// Starts a thread that reads `stdin` lines; on the shutdown line it drains and exits the
-    /// process with status 0. On Hermit, `stdin` is the serial console the runtime writes to.
-    ///
-    /// Hermit's serial `stdin` returns no bytes while its buffer is empty, so an empty read is
-    /// retried there; elsewhere it is end of input and the thread ends.
+    /// Reads the runtime's shutdown line, drains handlers, and exits with status 0.
+    /// Equivalent to [`Self::stop_on_shutdown_line_then`] with an empty callback.
     pub fn stop_on_shutdown_line(self) -> io::Result<Self> {
+        self.stop_on_shutdown_line_then(|| {})
+    }
+
+    /// Starts the single serial-stdin reader. On the shutdown line it refuses new requests,
+    /// drains for at most [`DEFAULT_DRAIN_TIMEOUT`], then calls `on_drain` before exiting 0.
+    /// The callback also runs if the drain deadline expires with requests still in flight.
+    ///
+    /// `on_drain` owns a best-effort flush, not a second signal or stdin handler. An independent
+    /// thread exits the process after [`SHUTDOWN_CALLBACK_TIMEOUT`], even if the callback hangs
+    /// (including while dropping its captures). No callback thread is joined. The total budget
+    /// is at most the drain timeout plus the callback timeout; allow for that in the runtime's
+    /// grace period. If the deadline thread cannot start, the process exits without flushing.
+    ///
+    /// Hermit's serial stdin returns no bytes while empty, so empty reads are retried there;
+    /// elsewhere EOF ends the reader without draining, calling the callback, or exiting.
+    pub fn stop_on_shutdown_line_then(
+        self,
+        on_drain: impl FnOnce() + Send + 'static,
+    ) -> io::Result<Self> {
         let drain = self.drain();
         thread::Builder::new()
             .name("punk-microvm-shutdown".into())
             .spawn(move || {
                 if wait_for_shutdown(io::stdin().lock()) {
                     drain.start();
+                    // Arm the independent exit before drain, logging, or callback code can
+                    // block. The atomic phase update starts the callback's own hard budget.
+                    let started = Instant::now();
+                    let drain_deadline = started + DEFAULT_DRAIN_TIMEOUT;
+                    let total = DEFAULT_DRAIN_TIMEOUT + SHUTDOWN_CALLBACK_TIMEOUT;
+                    let cutoff = Arc::new(AtomicU64::new(total.as_nanos() as u64));
+                    let timer_cutoff = cutoff.clone();
+                    if thread::Builder::new()
+                        .name("punk-microvm-exit".into())
+                        .spawn(move || {
+                            loop {
+                                let elapsed = started.elapsed();
+                                let limit =
+                                    Duration::from_nanos(timer_cutoff.load(Ordering::Acquire));
+                                if elapsed >= limit {
+                                    std::process::exit(0);
+                                }
+                                // Shutdown only: use the same short sleeps as handler drain,
+                                // without relying on timed channel waits in the guest kernel.
+                                thread::sleep((limit - elapsed).min(Duration::from_millis(10)));
+                            }
+                        })
+                        .is_err()
+                    {
+                        std::process::exit(0);
+                    }
                     eprintln!("punk-microvm: draining");
-                    drain.wait_idle();
+                    if !drain.wait_idle_until(drain_deadline) {
+                        eprintln!("punk-microvm: drain deadline reached");
+                    }
+                    cutoff.store(
+                        (started.elapsed() + SHUTDOWN_CALLBACK_TIMEOUT)
+                            .min(total)
+                            .as_nanos() as u64,
+                        Ordering::Release,
+                    );
+                    on_drain();
                     std::process::exit(0);
                 }
             })?;
@@ -200,6 +269,18 @@ mod tests {
         tx.send(()).unwrap();
         drain.wait_idle();
         assert_eq!(running.join().unwrap(), StatusCode::OK);
+    }
+
+    #[test]
+    fn a_drain_deadline_does_not_wait_forever() {
+        let drain = Drain::default();
+        drain.start();
+        assert!(drain.wait_idle_until(Instant::now()));
+        drain.running.store(1, Ordering::SeqCst);
+        let started = Instant::now();
+        assert!(!drain.wait_idle_until(started + Duration::from_millis(20)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(drain.running(), 1);
     }
 
     #[test]
