@@ -5,4 +5,6 @@
 mod serve;
 
 pub use ambit_caps_std::StdClock;
-pub use serve::{Listen, MAX_BODY, MAX_HEAD, serve};
+pub use serve::{
+    DEFAULT_SHUTDOWN_DEADLINE, Listen, MAX_BODY, MAX_HEAD, Shutdown, serve, serve_with_shutdown,
+};

@@ -6,10 +6,11 @@
 //! request, and is closed after the response. Bodies need `Content-Length`; chunked is rejected.
 
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown as NetShutdown, SocketAddr, TcpListener, TcpStream};
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TrySendError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,10 +21,14 @@ use ambit_server::{Handler, Request, Response};
 pub const MAX_BODY: usize = 1024 * 1024;
 /// Request line plus headers; larger gets 431.
 pub const MAX_HEAD: usize = 16 * 1024;
+/// Default grace period for draining in-flight requests after shutdown is triggered.
+/// Kept below Cloud Run's 10 s kill timeout so callers can subtract flush overhead if needed.
+pub const DEFAULT_SHUTDOWN_DEADLINE: Duration = Duration::from_secs(10);
 const MAX_HEADERS: usize = 64;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const DEADLINE: Duration = Duration::from_secs(30);
 const STACK_SIZE: usize = 256 * 1024;
+const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 pub struct Listen {
     pub addr: SocketAddr,
@@ -33,16 +38,113 @@ pub struct Listen {
     pub queue: usize,
 }
 
+/// Lock-free handle that asks [`serve_with_shutdown`] to stop accepting new connections and drain
+/// in-flight requests.
+#[derive(Clone, Default)]
+pub struct Shutdown {
+    triggered: Arc<AtomicBool>,
+}
+
+impl Shutdown {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Begins graceful shutdown. Safe to call repeatedly or from any thread.
+    pub fn trigger(&self) {
+        self.triggered.store(true, Ordering::Release);
+    }
+
+    /// Returns `true` once [`Shutdown::trigger`] has been called.
+    pub fn is_triggered(&self) -> bool {
+        self.triggered.load(Ordering::Acquire)
+    }
+}
+
+#[derive(Default)]
+struct InFlight {
+    count: Mutex<usize>,
+    zero: Condvar,
+}
+
+impl InFlight {
+    fn enter(&self) -> InFlightGuard<'_> {
+        *self.count.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        InFlightGuard(self)
+    }
+
+    fn wait_until(&self, end: Instant) -> bool {
+        let mut count = self.count.lock().unwrap_or_else(PoisonError::into_inner);
+        while *count > 0 {
+            let Some(remaining) = end.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            if remaining.is_zero() {
+                return false;
+            }
+            count = self
+                .zero
+                .wait_timeout(count, remaining)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        true
+    }
+}
+
+struct InFlightGuard<'a>(&'a InFlight);
+
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        let mut count = self.0.count.lock().unwrap_or_else(PoisonError::into_inner);
+        *count -= 1;
+        if *count == 0 {
+            self.0.zero.notify_all();
+        }
+    }
+}
+
 /// Serves `handler` until the listener fails.
 pub fn serve(handler: impl Handler, listen: Listen) -> io::Result<()> {
+    serve_inner(handler, listen, None, Duration::ZERO, || {})
+}
+
+/// Serves `handler` until `shutdown` is triggered, then stops accepting new connections, waits up
+/// to `deadline` for in-flight requests to finish, runs `on_drain` (for example to flush
+/// telemetry), and returns `Ok(())`.
+///
+/// Queued connections that have not started handling yet receive `503 Service Unavailable`.
+pub fn serve_with_shutdown(
+    handler: impl Handler,
+    listen: Listen,
+    shutdown: Shutdown,
+    deadline: Duration,
+    on_drain: impl FnOnce(),
+) -> io::Result<()> {
+    serve_inner(handler, listen, Some(shutdown), deadline, on_drain)
+}
+
+fn serve_inner(
+    handler: impl Handler,
+    listen: Listen,
+    shutdown: Option<Shutdown>,
+    deadline: Duration,
+    on_drain: impl FnOnce(),
+) -> io::Result<()> {
     let listener = TcpListener::bind(listen.addr)?;
+    if shutdown.is_some() {
+        listener.set_nonblocking(true)?;
+    }
     let (tx, rx) = mpsc::sync_channel::<TcpStream>(listen.queue);
     let rx = Arc::new(Mutex::new(rx));
     let handler = Arc::new(handler);
+    let in_flight = Arc::new(InFlight::default());
 
     for i in 0..listen.threads.max(1) {
         let rx = Arc::clone(&rx);
         let handler = Arc::clone(&handler);
+        let shutdown = shutdown.clone();
+        let in_flight = Arc::clone(&in_flight);
         thread::Builder::new()
             .name(format!("http-{i}"))
             .stack_size(STACK_SIZE)
@@ -51,13 +153,56 @@ pub fn serve(handler: impl Handler, listen: Listen) -> io::Result<()> {
                     // Hold the lock only to take the next connection.
                     let next = rx.lock().unwrap_or_else(PoisonError::into_inner).recv();
                     match next {
-                        Ok(stream) => connection(&*handler, stream),
+                        Ok(stream) => {
+                            if shutdown.as_ref().is_some_and(Shutdown::is_triggered) {
+                                reject_unavailable(stream, "shutting down, rejecting connection");
+                                continue;
+                            }
+                            let _guard = in_flight.enter();
+                            if shutdown.as_ref().is_some_and(Shutdown::is_triggered) {
+                                reject_unavailable(stream, "shutting down, rejecting connection");
+                                continue;
+                            }
+                            connection(&*handler, stream);
+                        }
                         Err(_) => return,
                     }
                 }
             })?;
     }
     tracing::info!(addr = %listen.addr, threads = listen.threads, queue = listen.queue, "listening");
+
+    if let Some(ref stop) = shutdown {
+        loop {
+            if stop.is_triggered() {
+                break;
+            }
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    if let Err(TrySendError::Full(stream)) = tx.try_send(stream) {
+                        overloaded(stream);
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    thread::sleep(SHUTDOWN_POLL_INTERVAL);
+                }
+                Err(e) => tracing::warn!(error = %e, "accept failed"),
+            }
+        }
+        // Stop accepting immediately and wake idle workers once the queue empties.
+        drop(listener);
+        drop(tx);
+        let drained = in_flight.wait_until(Instant::now() + deadline);
+        if !drained {
+            tracing::warn!(
+                deadline_ms = deadline.as_millis() as u64,
+                "shutdown deadline reached with requests still in flight"
+            );
+        }
+        on_drain();
+        return Ok(());
+    }
 
     for stream in listener.incoming() {
         match stream {
@@ -73,8 +218,12 @@ pub fn serve(handler: impl Handler, listen: Listen) -> io::Result<()> {
 }
 
 /// Answers 503 without blocking the accept loop.
-fn overloaded(mut stream: TcpStream) {
-    tracing::warn!("queue full, rejecting connection");
+fn overloaded(stream: TcpStream) {
+    reject_unavailable(stream, "queue full, rejecting connection");
+}
+
+fn reject_unavailable(mut stream: TcpStream, reason: &'static str) {
+    tracing::warn!("{reason}");
     let _ = stream.set_nonblocking(true);
     let _ = stream.write_all(
         b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
@@ -98,7 +247,7 @@ fn connection(handler: &impl Handler, mut stream: TcpStream) {
         tracing::debug!(error = %e, "failed to send response");
     }
     // Drain briefly so unread input doesn't turn the close into a reset that loses the response.
-    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.shutdown(NetShutdown::Write);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
     let _ = io::copy(&mut (&mut stream).take(MAX_BODY as u64), &mut io::sink());
 }
@@ -394,5 +543,179 @@ mod tests {
                 .unwrap()
                 .ends_with("content-length: 2\r\nconnection: close\r\n\r\n")
         );
+    }
+
+    fn free_addr() -> SocketAddr {
+        TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+    }
+
+    fn connect_retry(addr: SocketAddr) -> TcpStream {
+        let end = Instant::now() + Duration::from_secs(2);
+        loop {
+            match TcpStream::connect(addr) {
+                Ok(stream) => return stream,
+                Err(_) if Instant::now() < end => thread::sleep(Duration::from_millis(10)),
+                Err(e) => panic!("could not connect to {addr}: {e}"),
+            }
+        }
+    }
+
+    struct BlockingHandler {
+        started: mpsc::Sender<()>,
+        release: Mutex<mpsc::Receiver<()>>,
+        finished: Arc<AtomicBool>,
+    }
+
+    impl Handler for BlockingHandler {
+        fn handle(&self, _request: Request) -> Response {
+            let _ = self.started.send(());
+            let _ = self
+                .release
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .recv();
+            self.finished.store(true, Ordering::SeqCst);
+            Response::new(b"done".to_vec())
+        }
+    }
+
+    #[test]
+    fn shutdown_drains_in_flight_and_refuses_new_connections() {
+        let addr = free_addr();
+        let shutdown = Shutdown::new();
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let finished = Arc::new(AtomicBool::new(false));
+        let drained_after_finish = Arc::new(AtomicBool::new(false));
+        let drain_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+        let handler = BlockingHandler {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            finished: Arc::clone(&finished),
+        };
+        let server_shutdown = shutdown.clone();
+        let hook_finished = Arc::clone(&finished);
+        let hook_after = Arc::clone(&drained_after_finish);
+        let hook_calls = Arc::clone(&drain_calls);
+        let server = thread::spawn(move || {
+            serve_with_shutdown(
+                handler,
+                Listen {
+                    addr,
+                    threads: 2,
+                    queue: 4,
+                },
+                server_shutdown,
+                Duration::from_secs(5),
+                move || {
+                    hook_calls.fetch_add(1, Ordering::SeqCst);
+                    hook_after.store(hook_finished.load(Ordering::SeqCst), Ordering::SeqCst);
+                },
+            )
+            .unwrap();
+        });
+
+        let client = thread::spawn(move || {
+            let mut stream = connect_retry(addr);
+            stream
+                .write_all(b"GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .unwrap();
+            let mut reply = String::new();
+            stream.read_to_string(&mut reply).unwrap();
+            reply
+        });
+
+        started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        shutdown.trigger();
+
+        // Wait for the accept loop to drop the listener and refuse new connections.
+        let end = Instant::now() + Duration::from_secs(2);
+        let refused = loop {
+            match TcpStream::connect(addr) {
+                Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => break true,
+                Ok(mut s) => {
+                    let mut reply = String::new();
+                    let _ = s.set_read_timeout(Some(Duration::from_millis(200)));
+                    let _ = s.read_to_string(&mut reply);
+                    if reply.starts_with("HTTP/1.1 503") {
+                        break true;
+                    }
+                }
+                Err(_) => {}
+            }
+            if Instant::now() >= end {
+                break false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert!(refused, "expected new connection after shutdown to fail");
+
+        release_tx.send(()).unwrap();
+        let reply = client.join().unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
+        assert!(reply.ends_with("\r\n\r\ndone"), "{reply}");
+
+        server.join().unwrap();
+        assert_eq!(drain_calls.load(Ordering::SeqCst), 1);
+        assert!(drained_after_finish.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn shutdown_returns_at_deadline_and_runs_on_drain() {
+        let addr = free_addr();
+        let shutdown = Shutdown::new();
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let finished = Arc::new(AtomicBool::new(false));
+        let drained = Arc::new(AtomicBool::new(false));
+
+        let handler = BlockingHandler {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            finished,
+        };
+        let server_shutdown = shutdown.clone();
+        let hook_drained = Arc::clone(&drained);
+        let server = thread::spawn(move || {
+            let start = Instant::now();
+            serve_with_shutdown(
+                handler,
+                Listen {
+                    addr,
+                    threads: 1,
+                    queue: 1,
+                },
+                server_shutdown,
+                Duration::from_millis(150),
+                move || hook_drained.store(true, Ordering::SeqCst),
+            )
+            .unwrap();
+            start.elapsed()
+        });
+
+        let client = thread::spawn(move || {
+            let mut stream = connect_retry(addr);
+            stream
+                .write_all(b"GET /stuck HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .unwrap();
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = [0u8; 64];
+            let _ = stream.read(&mut buf);
+        });
+
+        started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        shutdown.trigger();
+        let elapsed = server.join().unwrap();
+        assert!(drained.load(Ordering::SeqCst));
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "shutdown waited too long: {elapsed:?}"
+        );
+        let _ = release_tx.send(());
+        let _ = client.join();
     }
 }
