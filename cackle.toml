@@ -121,7 +121,7 @@ allow_unsafe = true
 [pkg.tracing]
 allow_unsafe = true
 
-[pkg.ambit-server-std]
+[pkg.punk-runtime-server-std]
 allow_apis = [
     "net",
 ]
@@ -245,7 +245,7 @@ allow_unsafe = true
 allow_unsafe = true
 
 # The single-file store. Not in any app: the wiring opens it and hands it in.
-[pkg.ambit-caps-kv-native]
+[pkg.punk-runtime-caps-kv-native]
 allow_apis = [
     "fs",
 ]
@@ -262,8 +262,8 @@ allow_apis = [
     "process",
 ]
 
-# init_tracing creates the log file the wiring names. Not in any app: apps depend on ambit-tui.
-[pkg.ambit-tui-native]
+# init_tracing creates the log file the wiring names. Not in any app: apps depend on punk-runtime-tui.
+[pkg.punk-runtime-tui-native]
 allow_apis = [
     "fs",
 ]
@@ -322,7 +322,7 @@ allow_unsafe = true
 [pkg.percent-encoding]
 allow_unsafe = true
 
-[pkg.ambit-caps-net-native]
+[pkg.punk-runtime-caps-net-native]
 allow_apis = [
     "net",
 ]
@@ -336,7 +336,7 @@ test.allow_apis = [
 
 # The HTTP client inside NativeHttp: it opens the connections, so cackle sees net here. env is
 # its proxy-from-environment code, which NativeHttp switches off. Not in any app: apps depend on
-# ambit-caps-net, which has no client.
+# punk-runtime-caps-net, which has no client.
 [pkg.ureq]
 allow_apis = [
     "env",
@@ -371,7 +371,7 @@ allow_unsafe = true
 [pkg.memchr]
 allow_unsafe = true
 
-[pkg.cargo-ambit]
+[pkg.cargo-punk-runtime]
 allow_apis = [
     "env",
     "fs", "path_fs",
@@ -419,7 +419,7 @@ allow_apis = [
 ]
 
 # Folders on disk, for the wiring to hand to apps (run-keep).
-[pkg.ambit-caps-dir-native]
+[pkg.punk-runtime-caps-dir-native]
 allow_apis = [
     "fs", "path_fs",
 ]
@@ -432,7 +432,7 @@ test.allow_apis = [
 # --- WebSocket (tungstenite and what it pulls in) ----------------------------------------------
 
 # Opens the TCP connection within the scope and hands it to tungstenite. Not in any app.
-[pkg.ambit-caps-ws-native]
+[pkg.punk-runtime-caps-ws-native]
 allow_apis = [
     "net",
 ]
@@ -482,7 +482,7 @@ allow_apis = ["env", "process"]
 [pkg.data-encoding]
 allow_unsafe = true
 
-# --- cargo-ambit reads cackle.toml (toml and its parser) ---------------------------------------
+# --- cargo-punk-runtime reads cackle.toml (toml and its parser) ---------------------------------------
 
 # The TOML tokenizer: unsafe to skip re-checking UTF-8 it has validated.
 [pkg.winnow]
@@ -494,8 +494,8 @@ allow_unsafe = true
 allow_unsafe = true
 
 # The cli backend reads the command line and NO_COLOR, and ends the program when an argument
-# isn't text. Not in any app: apps depend on ambit-cli.
-[pkg.ambit-cli-native]
+# isn't text. Not in any app: apps depend on punk-runtime-cli.
+[pkg.punk-runtime-cli-native]
 allow_apis = [
     "env",
     "terminate",
@@ -569,7 +569,7 @@ include = [
 
 # Lockdown (caps/lockdown): locks the native programs on Linux. Not in any app: the wiring
 # applies it. landlock and seccompiler make the system calls (unsafe); landlock opens the
-# granted paths to name them to the kernel (fs); ambit-lockdown makes a folder before locking
+# granted paths to name them to the kernel (fs); punk-runtime-lockdown makes a folder before locking
 # (fs) and reads which machine it runs on (env::consts, no environment).
 [pkg.enumflags2_derive]
 allow_proc_macro = true
@@ -587,7 +587,7 @@ allow_apis = [
     "fs",
 ]
 
-[pkg.ambit-lockdown]
+[pkg.punk-runtime-lockdown]
 # env, process, terminate: the restart supervisor (it reads its own program and arguments,
 # starts the program again, signals itself to ask for that, and exits with the program's status).
 allow_apis = [

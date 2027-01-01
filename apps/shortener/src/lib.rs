@@ -12,12 +12,12 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use ambit_caps::{Clock, Kv, KvError, Random};
-use ambit_server::http::{HeaderValue, Method, StatusCode, header};
-use ambit_server::{Handler, Request, Response};
+use punk_runtime_caps::{Clock, Kv, KvError, Random};
+use punk_runtime_server::http::{HeaderValue, Method, StatusCode, header};
+use punk_runtime_server::{Handler, Request, Response};
 
 pub struct Config {
-    /// Prefix for the short URLs this app hands out, e.g. `https://ambit.link`.
+    /// Prefix for the short URLs this app hands out, e.g. `https://punk-runtime.link`.
     pub base_url: String,
     /// How long a link stays valid.
     pub ttl: Duration,
@@ -188,7 +188,7 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ambit_server_sim::SeededRandom;
+    use punk_runtime_server_sim::SeededRandom;
 
     #[test]
     fn ids_are_valid() {

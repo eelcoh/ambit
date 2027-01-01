@@ -4,8 +4,8 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
 
-use ambit_caps_net::{HttpErrorKind, Scope, WebSocket, WsMessage};
-use ambit_caps_ws_native::{NativeWebSocket, WsOptions};
+use punk_runtime_caps_net::{HttpErrorKind, Scope, WebSocket, WsMessage};
+use punk_runtime_caps_ws_native::{NativeWebSocket, WsOptions};
 use tungstenite::Message;
 
 /// Accepts one connection and runs `server` on it.

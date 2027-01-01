@@ -1,7 +1,7 @@
 # Level 2 enforcement: which crate may use which API, checked by cackle (`cargo acl`) on the
 # compiled code of every crate, dependencies included.
 #
-# ambit-roc-abi implements Roc's C ABI layouts, refcounting, allocation tracking, and request
+# punk-runtime-roc-abi implements Roc's C ABI layouts, refcounting, allocation tracking, and request
 # crash boundaries (`roc/abi`). It has zero external dependencies.
 
 [common]
@@ -53,7 +53,7 @@ include = [
 # Runtime `terminate`: `out_of_memory` and `memory_limit_exceeded` exit the process outside a
 # request crash boundary. Test-only `env` and `process`: child-process test for thread-limit exit
 # and Linux request stack-overflow recovery.
-[pkg.ambit-roc-abi]
+[pkg.punk-runtime-roc-abi]
 allow_unsafe = true
 allow_apis = [
     "terminate",
@@ -68,7 +68,7 @@ test.allow_apis = [
 # PR_SET_PDEATHSIG; `fs` for the bundle, the state directory and the Firecracker log; `process`
 # for the supervisor, Firecracker, `ip` and `tc`, and the guest's exit after draining; `env` for
 # its own path and arguments. (Firecracker's API socket is a Unix socket, not `net`.)
-[pkg.ambit-roc-microvm]
+[pkg.punk-runtime-roc-microvm]
 allow_unsafe = true
 allow_apis = [
     "env",
@@ -77,8 +77,8 @@ allow_apis = [
     "process",
 ]
 
-# Dependencies of ambit-roc-microvm, as in the root workspace's cackle.toml: the server
-# contract (`ambit-server`, `http`) and, for the Linux runtime only, `libc` and `serde_json`.
+# Dependencies of punk-runtime-roc-microvm, as in the root workspace's cackle.toml: the server
+# contract (`punk-runtime-server`, `http`) and, for the Linux runtime only, `libc` and `serde_json`.
 [pkg.unicode-ident]
 allow_unsafe = true
 

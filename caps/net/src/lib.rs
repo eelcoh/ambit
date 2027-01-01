@@ -2,7 +2,7 @@
 //! discovery on the local network.
 //!
 //! The scope is set by the wiring (human-owned) and enforced by every implementation, sim
-//! included, so a test fails the same way production would. Separate from `ambit-caps` so apps
+//! included, so a test fails the same way production would. Separate from `punk-runtime-caps` so apps
 //! without network access don't carry the `http` crate.
 #![forbid(unsafe_code)]
 

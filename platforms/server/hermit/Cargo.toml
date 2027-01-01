@@ -1,13 +1,13 @@
 [package]
-name = "ambit-server-hermit"
+name = "punk-runtime-server-hermit"
 description = "Hermit unikernel backend for the server platform: acceptance and prod. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps.workspace = true
-ambit-server-std.workspace = true
+punk-runtime-caps.workspace = true
+punk-runtime-server-std.workspace = true
 getrandom.workspace = true
 tracing-subscriber.workspace = true
 
@@ -17,7 +17,7 @@ tracing-subscriber.workspace = true
 hermit = { workspace = true, features = ["tcp"] }
 
 [dev-dependencies]
-ambit-caps-conformance.workspace = true
+punk-runtime-caps-conformance.workspace = true
 
 # Deployment profile for the in-image conformance run: qemu.
 [target.'cfg(target_os = "hermit")'.dev-dependencies]

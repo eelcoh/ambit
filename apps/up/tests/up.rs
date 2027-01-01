@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use ambit_caps_net::{Http, HttpErrorKind, Origin, Scope, http};
-use ambit_cli::{Args, Exit};
-use ambit_cli_sim::{SimClock, SimHttp, args, run, run_on_terminal};
+use punk_runtime_caps_net::{Http, HttpErrorKind, Origin, Scope, http};
+use punk_runtime_cli::{Args, Exit};
+use punk_runtime_cli_sim::{SimClock, SimHttp, args, run, run_on_terminal};
 
 /// The web, as far as these tests go. Each answer takes 20 ms.
 fn web(clock: &SimClock) -> SimHttp {
@@ -41,7 +41,7 @@ fn app(args: &Args, clock: &SimClock, web: &SimHttp) -> up::Up<SimClock, SimHttp
     )
 }
 
-fn up(line: &[&str]) -> (ambit_cli_sim::Run<Exit>, SimHttp) {
+fn up(line: &[&str]) -> (punk_runtime_cli_sim::Run<Exit>, SimHttp) {
     let clock = SimClock::at(std::time::UNIX_EPOCH);
     let web = web(&clock);
     let args = args(line);

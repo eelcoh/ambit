@@ -14,8 +14,8 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ambit_server::http::{self, Method, StatusCode, header};
-use ambit_server::{Handler, Request, Response};
+use punk_runtime_server::http::{self, Method, StatusCode, header};
+use punk_runtime_server::{Handler, Request, Response};
 
 /// Requests with a larger body get 413.
 pub const MAX_BODY: usize = 1024 * 1024;

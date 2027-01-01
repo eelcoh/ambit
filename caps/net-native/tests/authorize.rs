@@ -5,8 +5,8 @@ use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-use ambit_caps_net::{AuthErrorKind, Authorize, Scope};
-use ambit_caps_net_native::NativeAuthorize;
+use punk_runtime_caps_net::{AuthErrorKind, Authorize, Scope};
+use punk_runtime_caps_net_native::NativeAuthorize;
 
 /// What a browser does after the user approves: GET the redirect URI. Retries until the
 /// listener is up.
@@ -102,7 +102,7 @@ fn the_browser_opens_from_a_locked_program() {
         let auth =
             NativeAuthorize::new(Scope::parse(["https://auth.invalid"]).unwrap(), free_port())
                 .opening_with(dir.join("browser"));
-        ambit_lockdown::Lockdown::new()
+        punk_runtime_lockdown::Lockdown::new()
             .allow(&auth)
             .apply()
             .unwrap();
@@ -117,7 +117,10 @@ fn the_browser_opens_from_a_locked_program() {
         println!("> done");
         return;
     }
-    let dir = std::env::temp_dir().join(format!("ambit-authorize-locked-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "punk-runtime-authorize-locked-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let opened = dir.join("opened");

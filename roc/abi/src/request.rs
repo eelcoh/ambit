@@ -37,9 +37,9 @@ pub(crate) struct Registers([u64; 24]);
 ))]
 std::arch::global_asm!(
     ".text",
-    ".globl ambit_roc_try_call",
-    ".type ambit_roc_try_call,@function",
-    "ambit_roc_try_call:",
+    ".globl punk_runtime_roc_try_call",
+    ".type punk_runtime_roc_try_call,@function",
+    "punk_runtime_roc_try_call:",
     // rdi = registers, rsi = f, rdx = ctx, rcx = stack top or null
     "mov [rdi + 0x00], rbx",
     "mov [rdi + 0x08], rbp",
@@ -70,10 +70,10 @@ std::arch::global_asm!(
     "add rsp, 8",
     "xor eax, eax",
     "ret",
-    ".size ambit_roc_try_call, . - ambit_roc_try_call",
-    ".globl ambit_roc_escape",
-    ".type ambit_roc_escape,@function",
-    "ambit_roc_escape:",
+    ".size punk_runtime_roc_try_call, . - punk_runtime_roc_try_call",
+    ".globl punk_runtime_roc_escape",
+    ".type punk_runtime_roc_escape,@function",
+    "punk_runtime_roc_escape:",
     "mov rbx, [rdi + 0x00]",
     "mov rbp, [rdi + 0x08]",
     "mov r12, [rdi + 0x10]",
@@ -83,14 +83,14 @@ std::arch::global_asm!(
     "mov rsp, [rdi + 0x30]",
     "mov eax, 1",
     "jmp qword ptr [rdi + 0x38]",
-    ".size ambit_roc_escape, . - ambit_roc_escape",
+    ".size punk_runtime_roc_escape, . - punk_runtime_roc_escape",
 );
 
 #[cfg(all(target_arch = "x86_64", target_vendor = "apple"))]
 std::arch::global_asm!(
     ".text",
-    ".globl _ambit_roc_try_call",
-    "_ambit_roc_try_call:",
+    ".globl _punk_runtime_roc_try_call",
+    "_punk_runtime_roc_try_call:",
     "mov [rdi + 0x00], rbx",
     "mov [rdi + 0x08], rbp",
     "mov [rdi + 0x10], r12",
@@ -107,8 +107,8 @@ std::arch::global_asm!(
     "add rsp, 8",
     "xor eax, eax",
     "ret",
-    ".globl _ambit_roc_escape",
-    "_ambit_roc_escape:",
+    ".globl _punk_runtime_roc_escape",
+    "_punk_runtime_roc_escape:",
     "mov rbx, [rdi + 0x00]",
     "mov rbp, [rdi + 0x08]",
     "mov r12, [rdi + 0x10]",
@@ -184,9 +184,9 @@ macro_rules! aarch64_boundary {
 }
 
 #[cfg(all(target_arch = "aarch64", not(target_vendor = "apple")))]
-aarch64_boundary!("ambit_roc_try_call", "ambit_roc_escape");
+aarch64_boundary!("punk_runtime_roc_try_call", "punk_runtime_roc_escape");
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
-aarch64_boundary!("_ambit_roc_try_call", "_ambit_roc_escape");
+aarch64_boundary!("_punk_runtime_roc_try_call", "_punk_runtime_roc_escape");
 
 /// Whether this target has a boundary. Elsewhere a trap stops the process, as before.
 pub const SUPPORTED: bool =
@@ -197,25 +197,25 @@ pub const SUPPORTED: bool =
     all(target_arch = "aarch64", not(target_os = "windows"))
 ))]
 unsafe extern "C" {
-    /// Calls `f(ctx)` and returns 0, or returns 1 when [`ambit_roc_escape`] was called with the
+    /// Calls `f(ctx)` and returns 0, or returns 1 when [`punk_runtime_roc_escape`] was called with the
     /// same registers while `f` ran. A non-null `stack_top` supplies a writable stack
     /// with a 16-byte-aligned top (supported on Linux x86-64 and AArch64). It must
     /// remain mapped until the call returns or escapes.
-    #[link_name = "ambit_roc_try_call"]
-    fn ambit_roc_try_call_asm(
+    #[link_name = "punk_runtime_roc_try_call"]
+    fn punk_runtime_roc_try_call_asm(
         registers: *mut Registers,
         f: extern "C" fn(*mut c_void),
         ctx: *mut c_void,
         stack_top: *mut u8,
     ) -> i32;
-    pub(crate) fn ambit_roc_escape(registers: *const Registers) -> !;
+    pub(crate) fn punk_runtime_roc_escape(registers: *const Registers) -> !;
 }
 
 #[cfg(any(
     all(target_arch = "x86_64", not(target_os = "windows")),
     all(target_arch = "aarch64", not(target_os = "windows"))
 ))]
-unsafe fn ambit_roc_try_call(
+unsafe fn punk_runtime_roc_try_call(
     registers: *mut Registers,
     f: extern "C" fn(*mut c_void),
     ctx: *mut c_void,
@@ -223,14 +223,14 @@ unsafe fn ambit_roc_try_call(
 ) -> i32 {
     assert!(stack_top.is_null() || cfg!(target_os = "linux") || cfg!(target_os = "hermit"));
     // SAFETY: the caller supplies the live context and optional aligned stack.
-    unsafe { ambit_roc_try_call_asm(registers, f, ctx, stack_top) }
+    unsafe { punk_runtime_roc_try_call_asm(registers, f, ctx, stack_top) }
 }
 
 #[cfg(not(any(
     all(target_arch = "x86_64", not(target_os = "windows")),
     all(target_arch = "aarch64", not(target_os = "windows"))
 )))]
-unsafe fn ambit_roc_try_call(
+unsafe fn punk_runtime_roc_try_call(
     _: *mut Registers,
     f: extern "C" fn(*mut c_void),
     ctx: *mut c_void,
@@ -243,7 +243,7 @@ unsafe fn ambit_roc_try_call(
     all(target_arch = "x86_64", not(target_os = "windows")),
     all(target_arch = "aarch64", not(target_os = "windows"))
 )))]
-pub(crate) unsafe fn ambit_roc_escape(_: *const Registers) -> ! {
+pub(crate) unsafe fn punk_runtime_roc_escape(_: *const Registers) -> ! {
     std::process::abort()
 }
 
@@ -438,7 +438,7 @@ fn escape() -> ! {
     let registers = BOUNDARY.with(Cell::get);
     // SAFETY: `can_escape` checked that a boundary is active on this thread; its registers live
     // in `guarded`'s frame, which is below every frame jumped over.
-    unsafe { ambit_roc_escape(registers) }
+    unsafe { punk_runtime_roc_escape(registers) }
 }
 
 struct Call<F, R> {
@@ -464,7 +464,7 @@ fn try_call<F: FnOnce() -> R, R>(
     // SAFETY: both values live until the trampoline returns, `run` matches `call`, and any
     // non-null `stack_top` comes from the process-wide pool kept alive for the whole process.
     unsafe {
-        ambit_roc_try_call(
+        punk_runtime_roc_try_call(
             registers,
             run::<F, R>,
             (call as *mut Call<F, R>).cast(),
@@ -592,7 +592,7 @@ pub fn guarded_with_args<A, R>(
             (try_call(&mut registers, &mut call, ptr::null_mut()), false)
         };
         // Whatever the app's code did, it is no longer running on this thread; restore the
-        // shim disarm depth in case `ambit_roc_escape` jumped out of `roc_crashed` or `roc_alloc`.
+        // shim disarm depth in case `punk_runtime_roc_escape` jumped out of `roc_crashed` or `roc_alloc`.
         HOSTED.with(|h| h.set(0));
         stack::set_disarm_depth(outer_disarm);
         let trap = TRAP.with(Cell::take);
@@ -661,7 +661,7 @@ mod tests {
             call.address = std::hint::black_box(&local) as *const u8 as usize;
             if call.escape {
                 // SAFETY: the trampoline has saved the original stack and registers.
-                unsafe { ambit_roc_escape(call.registers) }
+                unsafe { punk_runtime_roc_escape(call.registers) }
             }
         }
 
@@ -677,7 +677,7 @@ mod tests {
             };
             // SAFETY: the stack is aligned, writable and alive for the entire call.
             let result = unsafe {
-                ambit_roc_try_call(registers, callback, (&raw mut call).cast(), bounds.end)
+                punk_runtime_roc_try_call(registers, callback, (&raw mut call).cast(), bounds.end)
             };
             assert_eq!(result, i32::from(escape));
             assert!((bounds.start as usize..bounds.end as usize).contains(&call.address));

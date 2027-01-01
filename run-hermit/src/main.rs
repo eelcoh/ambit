@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use ambit_server_hermit::{EphemeralKv, HermitRandom, Listen, StdClock};
+use punk_runtime_server_hermit::{EphemeralKv, HermitRandom, Listen, StdClock};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    ambit_server_hermit::init_tracing();
+    punk_runtime_server_hermit::init_tracing();
 
     let config = shortener::Config {
         base_url: "http://localhost:8080".into(),
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let kv = EphemeralKv::new();
     let app = shortener::init(StdClock::new(), HermitRandom::new()?, kv, config);
 
-    ambit_server_hermit::serve(
+    punk_runtime_server_hermit::serve(
         app,
         Listen {
             addr: ([0, 0, 0, 0], 8080).into(),

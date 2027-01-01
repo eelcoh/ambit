@@ -5,8 +5,8 @@
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use ambit_caps_net::{HttpError, HttpErrorKind, Scope, WebSocket, WsConnection, WsMessage};
-use ambit_lockdown::{Grant, Grants};
+use punk_runtime_caps_net::{HttpError, HttpErrorKind, Scope, WebSocket, WsConnection, WsMessage};
+use punk_runtime_lockdown::{Grant, Grants};
 
 /// Each origin's port, and name lookups. Which hosts on those ports is the scope's job: the lock
 /// allows TCP by port only.
@@ -57,7 +57,7 @@ impl WebSocket for NativeWebSocket {
     fn connect(&self, url: &str) -> Result<Box<dyn WsConnection>, HttpError> {
         let invalid = |m: String| HttpError::new(HttpErrorKind::Invalid, m);
         let network = |e: std::io::Error| HttpError::new(HttpErrorKind::Network, e.to_string());
-        let uri: ambit_caps_net::http::Uri =
+        let uri: punk_runtime_caps_net::http::Uri =
             url.parse().map_err(|e| invalid(format!("{url}: {e}")))?;
         self.scope.check_ws(&uri)?;
         let authority = uri

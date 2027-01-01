@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
-use ambit_caps_dir::{Dir, DirErrorKind, DirWrite, RelPath};
-use ambit_caps_dir_native::open;
+use punk_runtime_caps_dir::{Dir, DirErrorKind, DirWrite, RelPath};
+use punk_runtime_caps_dir_native::open;
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ambit-cli-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("punk-runtime-cli-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

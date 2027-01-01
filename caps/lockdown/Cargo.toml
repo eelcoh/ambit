@@ -1,12 +1,12 @@
 [package]
-name = "ambit-lockdown"
+name = "punk-runtime-lockdown"
 description = "Locks a running program on Linux to what its capabilities need: Landlock for files and TCP, seccomp for the rest. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps-dir.workspace = true
+punk-runtime-caps-dir.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock.workspace = true
@@ -20,4 +20,4 @@ seccompiler.workspace = true
 restart = ["dep:rustix"]
 
 [dev-dependencies]
-ambit-lockdown = { path = ".", features = ["restart"] }
+punk-runtime-lockdown = { path = ".", features = ["restart"] }

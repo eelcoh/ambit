@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "ambit-roc-abi"
+name = "punk-runtime-roc-abi"
 version = "0.1.0"
 
 [[package]]
-name = "ambit-roc-abi-roundtrip"
+name = "punk-runtime-roc-abi-roundtrip"
 version = "0.1.0"
 dependencies = [
- "ambit-roc-abi",
+ "punk-runtime-roc-abi",
 ]

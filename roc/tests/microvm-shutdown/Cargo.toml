@@ -1,5 +1,5 @@
 [package]
-name = "ambit-microvm-shutdown-fixture"
+name = "punk-runtime-microvm-shutdown-fixture"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -7,8 +7,8 @@ publish = false
 [workspace]
 
 [dependencies]
-ambit-roc-microvm = { path = "../../microvm" }
-ambit-server = { path = "../../../platforms/server/api" }
+punk-runtime-roc-microvm = { path = "../../microvm" }
+punk-runtime-server = { path = "../../../platforms/server/api" }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "https://github.com/hermit-os/hermit-rs.git", tag = "hermit-0.13.2", default-features = false, features = ["acpi", "pci"] }

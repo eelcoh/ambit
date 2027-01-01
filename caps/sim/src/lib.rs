@@ -8,12 +8,12 @@ use std::time::{Duration, SystemTime};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::IpAddr;
 
-use ambit_caps::{Clock, Entry, Kv, KvError, Random};
-use ambit_caps_dir::{
+use punk_runtime_caps::{Clock, Entry, Kv, KvError, Random};
+use punk_runtime_caps_dir::{
     Dir, DirError, DirErrorKind, DirModify, DirWrite, Entry as DirEntry, File as DirFile, Meta,
     RelPath,
 };
-use ambit_caps_net::{
+use punk_runtime_caps_net::{
     AuthError, AuthErrorKind, Authorize, Device, Discovery, DiscoveryError, Http, HttpError,
     HttpErrorKind, Params, Request, Response, Scope, Targets, WebSocket, WsConnection, WsMessage,
     http,
@@ -99,10 +99,10 @@ pub enum Faults {
     Writes,
 }
 
-/// An in-memory store, with injectable failures. Without failures it is `ambit_caps_std::MemKv`.
+/// An in-memory store, with injectable failures. Without failures it is `punk_runtime_caps_std::MemKv`.
 #[derive(Clone, Default)]
 pub struct MemKv {
-    inner: ambit_caps_std::MemKv,
+    inner: punk_runtime_caps_std::MemKv,
     faults: Arc<Mutex<Faults>>,
 }
 
@@ -718,7 +718,7 @@ impl Authorize for SimAuthorize {
         // Echo `state` from the URL unless the test set one: what a real provider does.
         if !params.iter().any(|(k, _)| k == "state")
             && let Some((_, query)) = url.split_once('?')
-            && let Some(state) = ambit_caps_net::parse_query(query)
+            && let Some(state) = punk_runtime_caps_net::parse_query(query)
                 .into_iter()
                 .find(|(k, _)| k == "state")
         {

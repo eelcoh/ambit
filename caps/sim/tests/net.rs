@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use ambit_caps_net::{Discovery, Http, HttpErrorKind, Origin, Scheme, Scope, Targets, http};
-use ambit_caps_sim::{SimDiscovery, SimHttp};
+use punk_runtime_caps_net::{Discovery, Http, HttpErrorKind, Origin, Scheme, Scope, Targets, http};
+use punk_runtime_caps_sim::{SimDiscovery, SimHttp};
 
-fn get(uri: &str) -> ambit_caps_net::Request {
+fn get(uri: &str) -> punk_runtime_caps_net::Request {
     http::Request::get(uri).body(Vec::new()).unwrap()
 }
 
@@ -65,8 +65,8 @@ fn discovery_checks_targets() {
 
 #[test]
 fn authorize_echoes_state_and_checks_scope() {
-    use ambit_caps_net::{AuthErrorKind, Authorize};
-    use ambit_caps_sim::SimAuthorize;
+    use punk_runtime_caps_net::{AuthErrorKind, Authorize};
+    use punk_runtime_caps_sim::SimAuthorize;
 
     let auth = SimAuthorize::new(
         Scope::parse(["https://accounts.spotify.com"]).unwrap(),
@@ -102,8 +102,8 @@ fn authorize_echoes_state_and_checks_scope() {
 
 #[test]
 fn websocket_scope_server_and_record() {
-    use ambit_caps_net::{WebSocket, WsMessage};
-    use ambit_caps_sim::SimWebSocket;
+    use punk_runtime_caps_net::{WebSocket, WsMessage};
+    use punk_runtime_caps_sim::SimWebSocket;
 
     let ws = SimWebSocket::new(Scope::new([Origin::lan(Scheme::Ws, 81)]));
     ws.serve(|url| {
@@ -118,7 +118,7 @@ fn websocket_scope_server_and_record() {
                     vec![WsMessage::Text(format!("PROGRESS:{received}"))]
                 }
                 _ => vec![],
-            }) as ambit_caps_sim::WsServer
+            }) as punk_runtime_caps_sim::WsServer
         })
     });
 

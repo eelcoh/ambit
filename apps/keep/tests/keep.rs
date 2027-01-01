@@ -2,8 +2,8 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use ambit_cli::{Args, Exit};
-use ambit_cli_sim::{SimClock, SimDir, args, files, folders, run, run_on_terminal};
+use punk_runtime_cli::{Args, Exit};
+use punk_runtime_cli_sim::{SimClock, SimDir, args, files, folders, run, run_on_terminal};
 
 /// 2026-10-13, 12:00 UTC.
 fn clock() -> SimClock {
@@ -33,7 +33,7 @@ impl World {
         )
     }
 
-    fn keep(&self, line: &[&str]) -> ambit_cli_sim::Run<Exit> {
+    fn keep(&self, line: &[&str]) -> punk_runtime_cli_sim::Run<Exit> {
         let args = args(line);
         run(self.app(&args, clock()), &args, "")
     }

@@ -4,8 +4,8 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread;
 
-use ambit_caps_net::{Http, HttpErrorKind, Scope, http};
-use ambit_caps_net_native::{HttpOptions, NativeHttp};
+use punk_runtime_caps_net::{Http, HttpErrorKind, Scope, http};
+use punk_runtime_caps_net_native::{HttpOptions, NativeHttp};
 
 /// Answers one connection with `response`, returns what it received.
 fn serve_once(response: &'static [u8]) -> (u16, thread::JoinHandle<Vec<u8>>) {
@@ -36,7 +36,7 @@ fn client(port: u16, max_body: u64) -> NativeHttp {
     )
 }
 
-fn get(uri: &str) -> ambit_caps_net::Request {
+fn get(uri: &str) -> punk_runtime_caps_net::Request {
     http::Request::get(uri).body(Vec::new()).unwrap()
 }
 
@@ -88,7 +88,7 @@ fn out_of_scope_is_denied_without_connecting() {
     assert_eq!(e.kind, HttpErrorKind::Denied);
 }
 
-/// Needs the internet: `cargo test -p ambit-caps-net-native -- --ignored`.
+/// Needs the internet: `cargo test -p punk-runtime-caps-net-native -- --ignored`.
 #[test]
 #[ignore]
 fn real_https_and_certificate_checks() {

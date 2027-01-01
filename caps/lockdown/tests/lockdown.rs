@@ -12,13 +12,16 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ambit_lockdown::{Grant, Lockdown, Locked};
+use punk_runtime_lockdown::{Grant, Lockdown, Locked};
 
 const CASE: &str = "AMBIT_LOCKDOWN_CASE";
 
 /// A fresh folder for one case: `docs/` (a.txt, b.txt), `box/`, and `outside.txt`.
 fn world(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ambit-lockdown-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "punk-runtime-lockdown-{}-{name}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("docs")).unwrap();
     std::fs::create_dir_all(dir.join("box")).unwrap();

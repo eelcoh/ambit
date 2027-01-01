@@ -1,5 +1,5 @@
 [package]
-name = "ambit-caps-net"
+name = "punk-runtime-caps-net"
 description = "Network capability traits: outbound HTTP and local discovery, with their scopes. Human-owned."
 version.workspace = true
 edition.workspace = true

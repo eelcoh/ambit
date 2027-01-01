@@ -7,9 +7,9 @@ publish.workspace = true
 
 # New dependencies must also be added to allowed-deps.txt (human-owned).
 [dependencies]
-ambit-caps.workspace = true
-ambit-tui.workspace = true
+punk-runtime-caps.workspace = true
+punk-runtime-tui.workspace = true
 ratatui-widgets.workspace = true
 
 [dev-dependencies]
-ambit-tui-sim.workspace = true
+punk-runtime-tui-sim.workspace = true

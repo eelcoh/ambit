@@ -1,10 +1,10 @@
 //! Searches the local network for Sonos players:
-//! `cargo run -p ambit-caps-net-native --example ssdp`.
+//! `cargo run -p punk-runtime-caps-net-native --example ssdp`.
 
 use std::time::Duration;
 
-use ambit_caps_net::{Discovery, Targets};
-use ambit_caps_net_native::NativeDiscovery;
+use punk_runtime_caps_net::{Discovery, Targets};
+use punk_runtime_caps_net_native::NativeDiscovery;
 
 fn main() {
     let target = "urn:schemas-upnp-org:device:ZonePlayer:1";

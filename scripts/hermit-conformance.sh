@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/hermit-env.sh
 
-hermit_build -p ambit-server-hermit --example conformance
+hermit_build -p punk-runtime-server-hermit --example conformance
 image=target/$HERMIT_TARGET/image/examples/conformance
 
 # Hermit writes 1 to isa-debug-exit on success (QEMU status 3) and 0 on failure (status 1).

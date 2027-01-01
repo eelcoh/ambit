@@ -1,7 +1,7 @@
 //! Runs an app twice in one process: the second run must get every key, the first included.
 //! Counts keys until `q`; prints both counts after the terminal is restored.
 
-use ambit_tui::{App, Cmd, Event, KeyCode};
+use punk_runtime_tui::{App, Cmd, Event, KeyCode};
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::widgets::Widget;
@@ -28,8 +28,8 @@ impl App for Count {
 }
 
 fn main() -> std::io::Result<()> {
-    let first = ambit_tui_native::run(Count(0), Default::default())?;
-    let second = ambit_tui_native::run(Count(0), Default::default())?;
+    let first = punk_runtime_tui_native::run(Count(0), Default::default())?;
+    let second = punk_runtime_tui_native::run(Count(0), Default::default())?;
     println!("first {} second {}", first.0, second.0);
     Ok(())
 }

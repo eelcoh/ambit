@@ -15,125 +15,125 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
 
 [[package]]
-name = "ambit-caps"
+name = "punk-runtime-caps"
 version = "0.1.0"
 
 [[package]]
-name = "ambit-caps-conformance"
+name = "punk-runtime-caps-conformance"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-dir",
+ "punk-runtime-caps",
+ "punk-runtime-caps-dir",
 ]
 
 [[package]]
-name = "ambit-caps-dir"
+name = "punk-runtime-caps-dir"
 version = "0.1.0"
 
 [[package]]
-name = "ambit-caps-dir-native"
+name = "punk-runtime-caps-dir-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-conformance",
- "ambit-caps-dir",
- "ambit-lockdown",
+ "punk-runtime-caps-conformance",
+ "punk-runtime-caps-dir",
+ "punk-runtime-lockdown",
  "cap-std",
  "rustix",
 ]
 
 [[package]]
-name = "ambit-caps-kv-native"
+name = "punk-runtime-caps-kv-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-conformance",
- "ambit-lockdown",
+ "punk-runtime-caps",
+ "punk-runtime-caps-conformance",
+ "punk-runtime-lockdown",
  "redb",
 ]
 
 [[package]]
-name = "ambit-caps-native"
+name = "punk-runtime-caps-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-conformance",
- "ambit-caps-std",
+ "punk-runtime-caps",
+ "punk-runtime-caps-conformance",
+ "punk-runtime-caps-std",
  "getrandom 0.3.4",
 ]
 
 [[package]]
-name = "ambit-caps-net"
+name = "punk-runtime-caps-net"
 version = "0.1.0"
 dependencies = [
  "http",
 ]
 
 [[package]]
-name = "ambit-caps-net-native"
+name = "punk-runtime-caps-net-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-net",
- "ambit-lockdown",
+ "punk-runtime-caps-net",
+ "punk-runtime-lockdown",
  "httparse",
  "ureq",
 ]
 
 [[package]]
-name = "ambit-caps-sim"
+name = "punk-runtime-caps-sim"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-conformance",
- "ambit-caps-dir",
- "ambit-caps-net",
- "ambit-caps-std",
+ "punk-runtime-caps",
+ "punk-runtime-caps-conformance",
+ "punk-runtime-caps-dir",
+ "punk-runtime-caps-net",
+ "punk-runtime-caps-std",
 ]
 
 [[package]]
-name = "ambit-caps-std"
+name = "punk-runtime-caps-std"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-conformance",
+ "punk-runtime-caps",
+ "punk-runtime-caps-conformance",
 ]
 
 [[package]]
-name = "ambit-caps-ws-native"
+name = "punk-runtime-caps-ws-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-net",
- "ambit-lockdown",
+ "punk-runtime-caps-net",
+ "punk-runtime-lockdown",
  "tungstenite",
 ]
 
 [[package]]
-name = "ambit-cli"
+name = "punk-runtime-cli"
 version = "0.1.0"
 
 [[package]]
-name = "ambit-cli-native"
+name = "punk-runtime-cli-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-native",
- "ambit-cli",
+ "punk-runtime-caps-native",
+ "punk-runtime-cli",
  "rustix",
 ]
 
 [[package]]
-name = "ambit-cli-sim"
+name = "punk-runtime-cli-sim"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-dir",
- "ambit-caps-sim",
- "ambit-cli",
+ "punk-runtime-caps-dir",
+ "punk-runtime-caps-sim",
+ "punk-runtime-cli",
 ]
 
 [[package]]
-name = "ambit-lockdown"
+name = "punk-runtime-lockdown"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-dir",
- "ambit-lockdown",
+ "punk-runtime-caps-dir",
+ "punk-runtime-lockdown",
  "landlock",
  "libc",
  "rustix",
@@ -141,76 +141,76 @@ dependencies = [
 ]
 
 [[package]]
-name = "ambit-server"
+name = "punk-runtime-server"
 version = "0.1.0"
 dependencies = [
  "http",
 ]
 
 [[package]]
-name = "ambit-server-hermit"
+name = "punk-runtime-server-hermit"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-conformance",
- "ambit-server-std",
+ "punk-runtime-caps",
+ "punk-runtime-caps-conformance",
+ "punk-runtime-server-std",
  "getrandom 0.3.4",
  "hermit",
  "tracing-subscriber",
 ]
 
 [[package]]
-name = "ambit-server-native"
+name = "punk-runtime-server-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-native",
- "ambit-server-std",
+ "punk-runtime-caps-native",
+ "punk-runtime-server-std",
  "tracing-subscriber",
 ]
 
 [[package]]
-name = "ambit-server-sim"
+name = "punk-runtime-server-sim"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-sim",
- "ambit-server",
+ "punk-runtime-caps-sim",
+ "punk-runtime-server",
 ]
 
 [[package]]
-name = "ambit-server-std"
+name = "punk-runtime-server-std"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-std",
- "ambit-server",
+ "punk-runtime-caps-std",
+ "punk-runtime-server",
  "httparse",
  "tracing",
 ]
 
 [[package]]
-name = "ambit-tui"
+name = "punk-runtime-tui"
 version = "0.1.0"
 dependencies = [
  "ratatui-core",
 ]
 
 [[package]]
-name = "ambit-tui-native"
+name = "punk-runtime-tui-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-native",
- "ambit-tui",
+ "punk-runtime-caps-native",
+ "punk-runtime-tui",
  "ratatui-core",
  "ratatui-crossterm",
  "tracing-subscriber",
 ]
 
 [[package]]
-name = "ambit-tui-sim"
+name = "punk-runtime-tui-sim"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-sim",
- "ambit-tui",
+ "punk-runtime-caps",
+ "punk-runtime-caps-sim",
+ "punk-runtime-tui",
 ]
 
 [[package]]
@@ -277,7 +277,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cargo-ambit"
+name = "cargo-punk-runtime"
 version = "0.1.0"
 dependencies = [
  "serde_json",
@@ -740,10 +740,10 @@ dependencies = [
 name = "keep"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-dir",
- "ambit-cli",
- "ambit-cli-sim",
+ "punk-runtime-caps",
+ "punk-runtime-caps-dir",
+ "punk-runtime-cli",
+ "punk-runtime-cli-sim",
  "clap",
 ]
 
@@ -1036,7 +1036,7 @@ dependencies = [
 name = "run-hermit"
 version = "0.1.0"
 dependencies = [
- "ambit-server-hermit",
+ "punk-runtime-server-hermit",
  "hermit",
  "shortener",
 ]
@@ -1045,9 +1045,9 @@ dependencies = [
 name = "run-keep"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-dir-native",
- "ambit-cli-native",
- "ambit-lockdown",
+ "punk-runtime-caps-dir-native",
+ "punk-runtime-cli-native",
+ "punk-runtime-lockdown",
  "keep",
 ]
 
@@ -1055,9 +1055,9 @@ dependencies = [
 name = "run-native"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-kv-native",
- "ambit-lockdown",
- "ambit-server-native",
+ "punk-runtime-caps-kv-native",
+ "punk-runtime-lockdown",
+ "punk-runtime-server-native",
  "shortener",
 ]
 
@@ -1065,9 +1065,9 @@ dependencies = [
 name = "run-todo"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-kv-native",
- "ambit-lockdown",
- "ambit-tui-native",
+ "punk-runtime-caps-kv-native",
+ "punk-runtime-lockdown",
+ "punk-runtime-tui-native",
  "todo",
 ]
 
@@ -1075,10 +1075,10 @@ dependencies = [
 name = "run-up"
 version = "0.1.0"
 dependencies = [
- "ambit-caps-net",
- "ambit-caps-net-native",
- "ambit-cli-native",
- "ambit-lockdown",
+ "punk-runtime-caps-net",
+ "punk-runtime-caps-net-native",
+ "punk-runtime-cli-native",
+ "punk-runtime-lockdown",
  "up",
 ]
 
@@ -1263,9 +1263,9 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "shortener"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-server",
- "ambit-server-sim",
+ "punk-runtime-caps",
+ "punk-runtime-server",
+ "punk-runtime-server-sim",
  "tracing",
 ]
 
@@ -1310,11 +1310,11 @@ checksum = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b"
 name = "spec"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-server",
- "ambit-server-sim",
- "ambit-tui",
- "ambit-tui-sim",
+ "punk-runtime-caps",
+ "punk-runtime-server",
+ "punk-runtime-server-sim",
+ "punk-runtime-tui",
+ "punk-runtime-tui-sim",
  "shortener",
  "todo",
 ]
@@ -1413,9 +1413,9 @@ dependencies = [
 name = "todo"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-tui",
- "ambit-tui-sim",
+ "punk-runtime-caps",
+ "punk-runtime-tui",
+ "punk-runtime-tui-sim",
  "ratatui-widgets",
 ]
 
@@ -1576,10 +1576,10 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 name = "up"
 version = "0.1.0"
 dependencies = [
- "ambit-caps",
- "ambit-caps-net",
- "ambit-cli",
- "ambit-cli-sim",
+ "punk-runtime-caps",
+ "punk-runtime-caps-net",
+ "punk-runtime-cli",
+ "punk-runtime-cli-sim",
  "clap",
 ]
 

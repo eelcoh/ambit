@@ -1,13 +1,13 @@
 [package]
-name = "ambit-caps-ws-native"
+name = "punk-runtime-caps-ws-native"
 description = "WebSocket on Linux/Mac: tungstenite over a connection opened within the scope. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps-net.workspace = true
-ambit-lockdown.workspace = true
+punk-runtime-caps-net.workspace = true
+punk-runtime-lockdown.workspace = true
 tungstenite.workspace = true
 
 [dev-dependencies]

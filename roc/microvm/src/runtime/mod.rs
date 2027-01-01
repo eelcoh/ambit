@@ -115,7 +115,7 @@ fn cli(args: &[String]) -> i32 {
             "--debug" | "--systemd-cgroup" => rest = &rest[1..],
             "--version" | "-v" => {
                 println!(
-                    "runc version 1.1.0-punk-microvm\ncommit: ambit-roc-microvm {}\nspec: 1.0.2\npunk-microvm contract: {:?}",
+                    "runc version 1.1.0-punk-microvm\ncommit: punk-runtime-roc-microvm {}\nspec: 1.0.2\npunk-microvm contract: {:?}",
                     env!("CARGO_PKG_VERSION"),
                     crate::contract::SUPPORTED
                 );
@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(run(&strings(&["serve"])), None);
         assert_eq!(run(&strings(&["--port", "8080"])), None);
         assert_eq!(run(&strings(&["--version"])), Some(0));
-        let root = std::env::temp_dir().join(format!("ambit-rt-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("punk-runtime-rt-{}", std::process::id()));
         let root = root.to_string_lossy().into_owned();
         assert_eq!(run(&strings(&["--root", &root, "frobnicate", "x"])), None);
         assert_eq!(run(&strings(&["--debug"])), None);

@@ -2,8 +2,8 @@
 # artifact, plus proc macros, which run at build time with full authority.
 # Checked by scripts/check-app.py.
 allocator-api2
-ambit-caps
-ambit-tui
+punk-runtime-caps
+punk-runtime-tui
 bitflags
 castaway
 cfg-if
