@@ -2,16 +2,16 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use ambit_tui::{Key, KeyCode};
-use ambit_tui_sim::{Faults, MemKv, Sim, SimClock};
+use punk_runtime_tui::{Key, KeyCode};
+use punk_runtime_tui_sim::{Faults, MemKv, Sim, SimClock};
 
-fn start(kv: &MemKv) -> (Sim<impl ambit_tui::App>, SimClock) {
+fn start(kv: &MemKv) -> (Sim<impl punk_runtime_tui::App>, SimClock) {
     let clock = SimClock::at(UNIX_EPOCH + Duration::from_secs(1_700_000_000));
     let sim = Sim::new(todo::init(clock.clone(), kv.clone()), clock.clone(), 50, 8);
     (sim, clock)
 }
 
-fn add(sim: &mut Sim<impl ambit_tui::App>, text: &str) {
+fn add(sim: &mut Sim<impl punk_runtime_tui::App>, text: &str) {
     sim.key('a').keys(text).key(KeyCode::Enter);
 }
 

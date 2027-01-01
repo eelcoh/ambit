@@ -1,5 +1,5 @@
 //! The server platform. The platform owns the listener and concurrency; it calls the app's
-//! [`Handler`] for every request. Capabilities come from `ambit-caps`, handed to the app's `init`.
+//! [`Handler`] for every request. Capabilities come from `punk-runtime-caps`, handed to the app's `init`.
 #![forbid(unsafe_code)]
 
 pub use http;

@@ -1,5 +1,5 @@
 [package]
-name = "ambit-server"
+name = "punk-runtime-server"
 description = "The server platform contract: entry shape and types. Human-owned."
 version.workspace = true
 edition.workspace = true

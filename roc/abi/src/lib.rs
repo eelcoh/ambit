@@ -1,5 +1,5 @@
 //! Roc's values as a compiled Roc app lays them out, and the memory they live in. Shared by
-//! `ambit-roc` platform hosts.
+//! `punk-runtime-roc` platform hosts.
 //!
 //! This is the only crate that reads raw memory. It mirrors Roc's `src/builtins/str.zig`, `list.zig`
 //! and `utils.zig` of the compiler (64-bit, little-endian targets only); when an upstream merge

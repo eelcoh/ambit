@@ -7,10 +7,10 @@
 //! It reaches only the sites of the addresses named on the command line. A redirect is shown,
 //! not followed: following it could lead to a site that wasn't named.
 
-use ambit_caps::Clock;
-use ambit_caps_net::{Http, http};
-use ambit_cli::{App, Exit, Io, Named};
 use clap::{Arg, Command};
+use punk_runtime_caps::Clock;
+use punk_runtime_caps_net::{Http, http};
+use punk_runtime_cli::{App, Exit, Io, Named};
 
 pub fn init<C: Clock, H: Http>(clock: C, sites: Named<H>) -> Up<C, H> {
     Up { clock, sites }

@@ -1,10 +1,10 @@
 [package]
-name = "ambit-server-sim"
+name = "punk-runtime-server-sim"
 description = "Simulation backend for the server platform: drives the app directly, for tests. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps-sim.workspace = true
-ambit-server.workspace = true
+punk-runtime-caps-sim.workspace = true
+punk-runtime-server.workspace = true

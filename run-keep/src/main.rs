@@ -5,12 +5,12 @@
 
 use std::process::ExitCode;
 
-use ambit_caps_dir_native::open;
-use ambit_cli_native::StdClock;
-use ambit_lockdown::Lockdown;
+use punk_runtime_caps_dir_native::open;
+use punk_runtime_cli_native::StdClock;
+use punk_runtime_lockdown::Lockdown;
 
 fn main() -> ExitCode {
-    let args = ambit_cli_native::args();
+    let args = punk_runtime_cli_native::args();
     let files = args.named(open::file);
     let folders = args.named(open::creating);
 
@@ -30,5 +30,5 @@ fn main() -> ExitCode {
     }
 
     let app = keep::init(StdClock::new(), files, folders);
-    ExitCode::from(ambit_cli_native::run(app, &args).0)
+    ExitCode::from(punk_runtime_cli_native::run(app, &args).0)
 }

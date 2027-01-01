@@ -34,7 +34,7 @@ members = [
     "run-todo",
     "run-keep",
     "run-up",
-    "tools/cargo-ambit",
+    "tools/cargo-punk-runtime",
 ]
 exclude = ["spikes", "roc"]
 
@@ -44,30 +44,30 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-ambit-caps = { path = "caps/api" }
-ambit-caps-std = { path = "caps/std" }
-ambit-caps-native = { path = "caps/native" }
-ambit-caps-kv-native = { path = "caps/kv-native" }
-ambit-caps-sim = { path = "caps/sim" }
-ambit-caps-net = { path = "caps/net" }
-ambit-caps-dir = { path = "caps/dir" }
-ambit-caps-dir-native = { path = "caps/dir-native" }
-ambit-caps-net-native = { path = "caps/net-native" }
-ambit-caps-ws-native = { path = "caps/ws-native" }
-ambit-caps-conformance = { path = "caps/conformance" }
-ambit-lockdown = { path = "caps/lockdown" }
-ambit-server = { path = "platforms/server/api" }
-ambit-server-std = { path = "platforms/server/std" }
-ambit-server-native = { path = "platforms/server/native" }
-ambit-server-hermit = { path = "platforms/server/hermit" }
-ambit-server-sim = { path = "platforms/server/sim" }
-ambit-tui = { path = "platforms/tui/api" }
-ambit-tui-native = { path = "platforms/tui/native" }
-ambit-tui-sim = { path = "platforms/tui/sim" }
+punk-runtime-caps = { path = "caps/api" }
+punk-runtime-caps-std = { path = "caps/std" }
+punk-runtime-caps-native = { path = "caps/native" }
+punk-runtime-caps-kv-native = { path = "caps/kv-native" }
+punk-runtime-caps-sim = { path = "caps/sim" }
+punk-runtime-caps-net = { path = "caps/net" }
+punk-runtime-caps-dir = { path = "caps/dir" }
+punk-runtime-caps-dir-native = { path = "caps/dir-native" }
+punk-runtime-caps-net-native = { path = "caps/net-native" }
+punk-runtime-caps-ws-native = { path = "caps/ws-native" }
+punk-runtime-caps-conformance = { path = "caps/conformance" }
+punk-runtime-lockdown = { path = "caps/lockdown" }
+punk-runtime-server = { path = "platforms/server/api" }
+punk-runtime-server-std = { path = "platforms/server/std" }
+punk-runtime-server-native = { path = "platforms/server/native" }
+punk-runtime-server-hermit = { path = "platforms/server/hermit" }
+punk-runtime-server-sim = { path = "platforms/server/sim" }
+punk-runtime-tui = { path = "platforms/tui/api" }
+punk-runtime-tui-native = { path = "platforms/tui/native" }
+punk-runtime-tui-sim = { path = "platforms/tui/sim" }
 shortener = { path = "apps/shortener" }
-ambit-cli = { path = "platforms/cli/api" }
-ambit-cli-native = { path = "platforms/cli/native" }
-ambit-cli-sim = { path = "platforms/cli/sim" }
+punk-runtime-cli = { path = "platforms/cli/api" }
+punk-runtime-cli-native = { path = "platforms/cli/native" }
+punk-runtime-cli-sim = { path = "platforms/cli/sim" }
 todo = { path = "apps/todo" }
 keep = { path = "apps/keep" }
 up = { path = "apps/up" }
@@ -95,7 +95,7 @@ ratatui-crossterm = { version = "0.1.2", default-features = false, features = ["
 ratatui-widgets = { version = "0.3.2", default-features = false }
 redb = "2"
 serde_json = "1"
-# cargo-ambit reads cackle.toml.
+# cargo-punk-runtime reads cackle.toml.
 toml = "0.9"
 tracing = "0.1"
 tracing-subscriber = "0.3"

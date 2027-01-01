@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub use ambit_caps_native::{MemKv, OsRandom, StdClock};
-use ambit_tui::{App, Cmd, Event, Key, KeyCode, Mods, Progress, Task, flatten};
+pub use punk_runtime_caps_native::{MemKv, OsRandom, StdClock};
+use punk_runtime_tui::{App, Cmd, Event, Key, KeyCode, Mods, Progress, Task, flatten};
 use ratatui_core::terminal::Terminal;
 use ratatui_crossterm::CrosstermBackend;
 use ratatui_crossterm::crossterm::{cursor, event, execute, terminal};

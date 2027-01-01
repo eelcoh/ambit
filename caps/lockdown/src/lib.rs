@@ -82,7 +82,7 @@ impl Grants for Grant {
 }
 
 /// One file opened by the wiring for the app: it may be read, nothing else in its folder.
-impl Grants for ambit_caps_dir::OneFile {
+impl Grants for punk_runtime_caps_dir::OneFile {
     fn grants(&self) -> Vec<Grant> {
         self.origin()
             .map(|path| Grant::Read(path.to_path_buf()))

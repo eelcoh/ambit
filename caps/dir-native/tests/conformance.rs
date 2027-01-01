@@ -1,15 +1,16 @@
 use std::fs;
 use std::path::PathBuf;
 
-use ambit_caps_dir::{Dir, DirErrorKind, DirModify, DirWrite, RelPath};
-use ambit_caps_dir_native::NativeDir;
+use punk_runtime_caps_dir::{Dir, DirErrorKind, DirModify, DirWrite, RelPath};
+use punk_runtime_caps_dir_native::NativeDir;
 
 /// A fresh directory under the system temp dir, removed on drop.
 struct Temp(PathBuf);
 
 impl Temp {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("ambit-dir-{name}-{}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("punk-runtime-dir-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -24,7 +25,7 @@ impl Drop for Temp {
 
 fn fixture(name: &str) -> Temp {
     let root = Temp::new(name);
-    for (path, contents) in ambit_caps_conformance::DIR_FILES {
+    for (path, contents) in punk_runtime_caps_conformance::DIR_FILES {
         let full = root.0.join(path);
         fs::create_dir_all(full.parent().unwrap()).unwrap();
         fs::write(full, contents).unwrap();
@@ -36,13 +37,13 @@ fn fixture(name: &str) -> Temp {
 #[test]
 fn conformance() {
     let root = fixture("conformance");
-    ambit_caps_conformance::dir(&NativeDir::open(&root.0).unwrap());
+    punk_runtime_caps_conformance::dir(&NativeDir::open(&root.0).unwrap());
 }
 
 #[test]
 fn conformance_modify() {
     let root = fixture("modify");
-    ambit_caps_conformance::dir_modify(&NativeDir::open(&root.0).unwrap());
+    punk_runtime_caps_conformance::dir_modify(&NativeDir::open(&root.0).unwrap());
 }
 
 #[cfg(unix)]
@@ -120,7 +121,7 @@ fn a_mount_follows_what_is_there() {
     let dir = NativeDir::mount(&at);
     let path = |p: &str| RelPath::parse(p).unwrap();
     let unavailable =
-        |e: ambit_caps_dir::DirError| assert_eq!(e.kind, DirErrorKind::Unavailable, "{e}");
+        |e: punk_runtime_caps_dir::DirError| assert_eq!(e.kind, DirErrorKind::Unavailable, "{e}");
 
     // Nothing plugged in: every call says so, and nothing is created.
     unavailable(dir.list(&RelPath::root()).unwrap_err());
@@ -132,8 +133,8 @@ fn a_mount_follows_what_is_there() {
     // Plugged in: the same handle sees it, with the usual behaviour.
     let card = fixture("mount-card");
     fs::rename(&card.0, &at).unwrap();
-    ambit_caps_conformance::dir(&dir);
-    ambit_caps_conformance::dir_modify(&dir);
+    punk_runtime_caps_conformance::dir(&dir);
+    punk_runtime_caps_conformance::dir_modify(&dir);
 
     // Another one in its place: seen too.
     fs::remove_dir_all(&at).unwrap();

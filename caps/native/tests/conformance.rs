@@ -1,11 +1,11 @@
-use ambit_caps_native::{OsRandom, StdClock};
+use punk_runtime_caps_native::{OsRandom, StdClock};
 
 #[test]
 fn clock() {
-    ambit_caps_conformance::clock(&StdClock::new());
+    punk_runtime_caps_conformance::clock(&StdClock::new());
 }
 
 #[test]
 fn random() {
-    ambit_caps_conformance::random(&OsRandom);
+    punk_runtime_caps_conformance::random(&OsRandom);
 }

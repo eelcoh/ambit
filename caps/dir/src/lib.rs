@@ -133,7 +133,7 @@ impl OneFile {
         })
     }
 
-    /// Notes where the file is on this computer, for the wiring's lock (`ambit-lockdown`) to let
+    /// Notes where the file is on this computer, for the wiring's lock (`punk-runtime-lockdown`) to let
     /// the program read it. Set by the native wiring; it opens nothing.
     pub fn with_origin(mut self, path: impl Into<std::path::PathBuf>) -> Self {
         self.origin = Some(path.into());
@@ -218,7 +218,7 @@ pub trait DirWrite: Dir {
 
 /// Name prefix of the files [`DirWrite::create_new`] and [`DirModify::replace`] write before they
 /// get their real name. Apps can leave these out of listings.
-pub const STAGING_PREFIX: &str = ".ambit-";
+pub const STAGING_PREFIX: &str = ".punk-runtime-";
 
 /// Also changing what's there: for files the app owns, like its settings, or when the user asks
 /// for a file to be deleted.

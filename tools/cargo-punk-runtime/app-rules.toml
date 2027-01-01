@@ -1,6 +1,6 @@
 # The disallowed APIs for every app crate (under apps/). Not named clippy.toml, so it applies only
-# where cargo-ambit hands it to clippy (as clippy.toml in CLIPPY_CONF_DIR): built into the tool,
-# so a project using ambit has no copy an agent could edit. Human-owned.
+# where cargo-punk-runtime hands it to clippy (as clippy.toml in CLIPPY_CONF_DIR): built into the tool,
+# so a project using punk-runtime has no copy an agent could edit. Human-owned.
 disallowed-methods = [
     { path = "std::time::SystemTime::now", reason = "use the Clock capability" },
     { path = "std::time::Instant::now", reason = "use the Clock capability" },

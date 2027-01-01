@@ -61,7 +61,7 @@ jobs:
       - run: scripts/acceptance.sh hermit
 
   roc:
-    name: ambit-roc (check, hermit target, compiled-Roc ABI)
+    name: punk-runtime-roc (check, hermit target, compiled-Roc ABI)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -14,19 +14,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ambit_caps_dir::{
+use cap_std::fs::OpenOptions;
+use punk_runtime_caps_dir::{
     Dir, DirError, DirErrorKind, DirModify, DirWrite, Entry, File, Meta, RelPath, STAGING_PREFIX,
 };
-use cap_std::fs::OpenOptions;
 
 /// The folder, read and written, if it's there when the lock is applied. A mount plugged in
 /// later, or a folder made later, isn't covered: grant what holds it, or make it first
 /// (`Lockdown::make`).
-impl ambit_lockdown::Grants for NativeDir {
-    fn grants(&self) -> Vec<ambit_lockdown::Grant> {
+impl punk_runtime_lockdown::Grants for NativeDir {
+    fn grants(&self) -> Vec<punk_runtime_lockdown::Grant> {
         let (Root::Open(_, path) | Root::Mount { path, .. }) = &self.root;
         if path.is_dir() {
-            vec![ambit_lockdown::Grant::ReadWrite(path.clone())]
+            vec![punk_runtime_lockdown::Grant::ReadWrite(path.clone())]
         } else {
             Vec::new()
         }
@@ -411,11 +411,11 @@ impl DirModify for NativeDir {
     }
 }
 
-/// What a name the user typed opens as: for `ambit_cli::Args::named`, a function from the text
+/// What a name the user typed opens as: for `punk_runtime_cli::Args::named`, a function from the text
 /// to the capability. Relative paths are relative to the directory the program was started in.
 pub mod open {
     use super::*;
-    use ambit_caps_dir::OneFile;
+    use punk_runtime_caps_dir::OneFile;
 
     /// A folder that is there now.
     pub fn folder(value: &str) -> Result<NativeDir, String> {

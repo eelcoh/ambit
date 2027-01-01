@@ -3,20 +3,20 @@
 version = 4
 
 [[package]]
-name = "ambit-roc-abi"
+name = "punk-runtime-roc-abi"
 version = "0.1.0"
 
 [[package]]
-name = "ambit-roc-microvm"
+name = "punk-runtime-roc-microvm"
 version = "0.1.0"
 dependencies = [
- "ambit-server",
+ "punk-runtime-server",
  "libc",
  "serde_json",
 ]
 
 [[package]]
-name = "ambit-server"
+name = "punk-runtime-server"
 version = "0.1.0"
 dependencies = [
  "http",

@@ -1,9 +1,9 @@
 //! Simulation backend for the server platform. Tests drive the app by calling `Handler::handle`
-//! directly, with the deterministic capabilities from `ambit-caps-sim`.
+//! directly, with the deterministic capabilities from `punk-runtime-caps-sim`.
 #![forbid(unsafe_code)]
 
-pub use ambit_caps_sim::{Faults, MemKv, SeededRandom, SimClock};
-use ambit_server::{Request, http};
+pub use punk_runtime_caps_sim::{Faults, MemKv, SeededRandom, SimClock};
+use punk_runtime_server::{Request, http};
 
 pub fn get(uri: &str) -> Request {
     request("GET", uri, Vec::new())

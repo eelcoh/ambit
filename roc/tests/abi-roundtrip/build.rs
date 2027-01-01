@@ -36,7 +36,7 @@ fn main() {
         "aarch64-unknown-linux-musl" => "arm64musl",
         "x86_64-apple-darwin" => "x64mac",
         "aarch64-apple-darwin" => "arm64mac",
-        other => panic!("ambit-roc-abi-roundtrip has no Roc target mapping for {other}"),
+        other => panic!("punk-runtime-roc-abi-roundtrip has no Roc target mapping for {other}"),
     };
 
     let status = Command::new(&compiler)

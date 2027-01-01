@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn the_rootfs_must_be_inside_the_bundle() {
-        let base = std::env::temp_dir().join(format!("ambit-rootfs-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("punk-runtime-rootfs-{}", std::process::id()));
         let bundle = base.join("bundle");
         fs::create_dir_all(bundle.join("rootfs")).unwrap();
         fs::create_dir_all(base.join("outside")).unwrap();

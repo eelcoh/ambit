@@ -1,8 +1,8 @@
-# Using ambit in a project
+# Using punk-runtime in a project
 
-For a project (e.g. an existing terminal app) that wants ambit's platform model and its checks.
+For a project (e.g. an existing terminal app) that wants punk-runtime's platform model and its checks.
 Read DESIGN.md for the why; this is the how. The first real migration was `sonos-tui` (its
-`ambit` branch); the recipe and the gaps below come from it.
+`punk-runtime` branch); the recipe and the gaps below come from it.
 
 ## Layout
 ```
@@ -10,66 +10,66 @@ apps/<name>/                 the app: all logic, no ambient authority     (agent
 apps/<name>/allowed-deps.txt every crate the app may pull in               (human-owned)
 run-<name>/                  wiring: which capabilities, with which scope  (human-owned)
 spec/                        tests on the app, against the sim backends   (human-owned)
-caps/<cap>/                  capabilities ambit doesn't have yet           (human-owned)
+caps/<cap>/                  capabilities punk-runtime doesn't have yet           (human-owned)
 cackle.toml, .github/        checks and review rules                       (human-owned)
 ```
 The app is a library crate with an `init(...) -> impl App` (tui) or `-> impl Handler` (server)
 whose parameters are its capabilities. The wiring is a small binary that calls `init` with real
 implementations and hands the result to the platform's `run`/`serve`.
 
-## Depend on ambit
-By git, one commit for all ambit crates, over https (that's what the checks trust):
+## Depend on punk-runtime
+By git, one commit for all punk-runtime crates, over https (that's what the checks trust):
 ```toml
 [workspace.dependencies]
-ambit-caps            = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }
-ambit-caps-net        = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }   # if it uses the network
-ambit-tui             = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }
-ambit-tui-native      = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }   # wiring only
-ambit-caps-net-native = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }   # wiring only
-ambit-tui-sim         = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }   # spec only
-ambit-caps-sim        = { git = "https://github.com/eelcoh/ambit", rev = "<commit>" }   # spec: SimHttp, SimDiscovery, SimWebSocket, SimDir
+punk-runtime-caps            = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }
+punk-runtime-caps-net        = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }   # if it uses the network
+punk-runtime-tui             = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }
+punk-runtime-tui-native      = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }   # wiring only
+punk-runtime-caps-net-native = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }   # wiring only
+punk-runtime-tui-sim         = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }   # spec only
+punk-runtime-caps-sim        = { git = "https://github.com/punk-lang/runtime", rev = "<commit>" }   # spec: SimHttp, SimDiscovery, SimWebSocket, SimDir
 
-# Match ambit's versions and features, or the tree gets two ratatuis.
+# Match punk-runtime's versions and features, or the tree gets two ratatuis.
 ratatui-widgets = { version = "0.3.2", default-features = false }
 ```
-Copy ambit's `rust-toolchain.toml`: the checks rely on clippy behaving the same.
+Copy punk-runtime's `rust-toolchain.toml`: the checks rely on clippy behaving the same.
 
 ## Set up the checks
 ```sh
-cargo install --locked --git https://github.com/eelcoh/ambit --rev <commit> cargo-ambit
+cargo install --locked --git https://github.com/punk-lang/runtime --rev <commit> cargo-punk-runtime
 cargo install --locked cargo-acl --version 0.9.0      # needs bubblewrap (bwrap) on Linux
-cargo ambit init --owner @your-github-handle          # CODEOWNERS, CI workflow, cackle.toml
-cargo ambit check                                     # lists what each app pulls in
+cargo punk-runtime init --owner @your-github-handle          # CODEOWNERS, CI workflow, cackle.toml
+cargo punk-runtime check                                     # lists what each app pulls in
 ```
 (To try it without touching `~/.cargo/bin`: `cargo install --root <dir> ...` and put
 `<dir>/bin` first on `PATH`.)
 
 Then, once, as the human: review what `check` reports and put it in each
 `apps/<name>/allowed-deps.txt`; run `cargo acl` to review and accept what the platform and the
-dependencies may do; run `cargo ambit report`, read `attack-surface.md` and commit it. After
-that, `cargo ambit check` must pass before every merge; CI runs it
-with the cargo-ambit from the same ambit commit as `Cargo.lock`.
+dependencies may do; run `cargo punk-runtime report`, read `attack-surface.md` and commit it. After
+that, `cargo punk-runtime check` must pass before every merge; CI runs it
+with the cargo-punk-runtime from the same punk-runtime commit as `Cargo.lock`.
 
-`cargo ambit check` runs in this order and stops at the first failure: fmt, clippy on the
+`cargo punk-runtime check` runs in this order and stops at the first failure: fmt, clippy on the
 workspace, clippy on each app with the app rules, tests, the app checks (allowlist, sources),
 cackle, the attack-surface report. So whether the app holds any ambient authority (level 1) is settled before the
 allowlist and cackle come up.
 
-## What `cargo ambit check` enforces
+## What `cargo punk-runtime check` enforces
 - fmt, clippy (`-D warnings`), tests, all with `--locked`.
 - For every crate under `apps/`: no filesystem, network, processes, environment, threads,
-  clock or stdout from std; no `unsafe`. The rules are built into cargo-ambit, and the lint
+  clock or stdout from std; no `unsafe`. The rules are built into cargo-punk-runtime, and the lint
   levels come from its command line, so the app's own source can't relax them.
 - For every app: no build script, no proc-macro crate; every dependency in its
-  `allowed-deps.txt` (and nothing stale there); every dependency from crates.io, ambit's own
+  `allowed-deps.txt` (and nothing stale there); every dependency from crates.io, punk-runtime's own
   repository or the workspace; every directory under `apps/` is a workspace member.
 - cackle: per-crate API permissions on the compiled code, dependencies included.
 - `attack-surface.md` is up to date: for each program (a workspace member with a binary,
   outside `apps/` and `tools/`), the crates that ship in it and that run at build time, their
   versions, sources, sizes, and what `cackle.toml` lets each do. A change to any of that fails
-  the check until `cargo ambit report` is run and the file committed, so it shows as a diff in
+  the check until `cargo punk-runtime report` is run and the file committed, so it shows as a diff in
   the commit. A program built for another target says so in its manifest:
-  `[package.metadata.ambit] target = "x86_64-unknown-hermit"`.
+  `[package.metadata.punk-runtime] target = "x86_64-unknown-hermit"`.
 
 ## Migrating an existing app
 In this order; each step leaves something that builds.
@@ -87,7 +87,7 @@ In this order; each step leaves something that builds.
    | reqwest to speakers, Spotify, SMAPI             | three `Http`s, one per purpose, each with its own scope and timeout |
    | UDP multicast search                            | `Discovery` with one target               |
    | JSON files (catalogue, token), atomic rename    | `Kv` keys; the store is atomic per `put`  |
-   | reading tags under a mounted share              | `Dir` (not in ambit yet, see below)       |
+   | reading tags under a mounted share              | `Dir` (not in punk-runtime yet, see below)       |
    | `SystemTime::now` for token expiry              | `Clock`                                   |
    | `rand::random` for PKCE                         | `Random`                                  |
    | effect worker thread, timer in the main loop    | `Cmd::Task`, `Cmd::After`                 |
@@ -113,8 +113,8 @@ In this order; each step leaves something that builds.
    a task, and leave it unloaded after a failed parse so nothing overwrites data the app can't
    read. If the store holds a secret, the wiring sets the file to `0600`.
 6. **The view draws into a buffer.** `frame.render_widget(w, area)` becomes
-   `w.render(area, buf)` (`ambit_tui::widgets::Widget`); `frame.area()` is `view`'s `area`;
-   `layout`, `style` and `text` come from `ambit_tui`, widgets from `ratatui_widgets::{block,
+   `w.render(area, buf)` (`punk_runtime_tui::widgets::Widget`); `frame.area()` is `view`'s `area`;
+   `layout`, `style` and `text` come from `punk_runtime_tui`, widgets from `ratatui_widgets::{block,
    list, paragraph, gauge, ...}`. Unit tests that used `TestBackend` render into
    `Buffer::empty(Rect::new(0, 0, w, h))`.
 7. **Demo and fake modes.** Keep the app's fake backend, and have the wiring give it
@@ -125,41 +125,41 @@ In this order; each step leaves something that builds.
    (match on the URI and the `SOAPACTION` header), with the same scopes as the wiring. Worth
    having from the start: "demo sends nothing", "an address outside the scope is refused and
    nothing is sent", and timer cadence with `advance`.
-9. **Allowlist and cackle.** Run `cargo ambit check`, group what it reports by reason in
-   `allowed-deps.txt`, and review it. For `cackle.toml`, start from ambit's own (the platform
+9. **Allowlist and cackle.** Run `cargo punk-runtime check`, group what it reports by reason in
+   `allowed-deps.txt`, and review it. For `cackle.toml`, start from punk-runtime's own (the platform
    crates' permissions are already reviewed there), then run `cargo acl` for the rest. Cackle
    reports a build script's API use under the plain crate name; the path in the report
    (`.../build.rs`) says it belongs in `build.allow_apis`, not `allow_apis`.
 
-   Two things to expect when copying ambit's `cackle.toml` (found moving sonos-tui to 81cad7b):
-   - **One run-time grant is missing.** No binary in ambit wires `NativeAuthorize`, so ambit's
-     file grants `process` (its browser helper) to `ambit-caps-net-native` only in tests; a
-     project whose wiring uses it adds that. The others are in ambit's file now that its
-     examples use them: `fs` for `ambit-caps-dir-native`, `cap-std` and `cap-primitives`
+   Two things to expect when copying punk-runtime's `cackle.toml` (found moving sonos-tui to 81cad7b):
+   - **One run-time grant is missing.** No binary in punk-runtime wires `NativeAuthorize`, so punk-runtime's
+     file grants `process` (its browser helper) to `punk-runtime-caps-net-native` only in tests; a
+     project whose wiring uses it adds that. The others are in punk-runtime's file now that its
+     examples use them: `fs` for `punk-runtime-caps-dir-native`, `cap-std` and `cap-primitives`
      (`keep`), `net` and `env` for `ureq` (`up`; `env` is its proxy-from-environment code,
      which `NativeHttp` switches off).
    - **Entries for crates you don't build fail the check.** With `--fail-on-warnings`, cackle
-     rejects config for packages outside the tree (`cargo-ambit`, `run-todo`,
-     `ambit-server-std`, ...) and grants nothing uses. Delete exactly what it names.
+     rejects config for packages outside the tree (`cargo-punk-runtime`, `run-todo`,
+     `punk-runtime-server-std`, ...) and grants nothing uses. Delete exactly what it names.
    Don't silence a name clash with `[api.*] no_auto_detect`: it switches detection off for that
-   crate everywhere. Ambit's `[api.fs]` / `[api.process]` already include `rustix::fs` and
+   crate everywhere. Punk Runtime's `[api.fs]` / `[api.process]` already include `rustix::fs` and
    `rustix::process`.
 
-## When ambit lacks a capability
-Write it in the project as a human-owned crate under `caps/`, in ambit's shape, so it can move
+## When punk-runtime lacks a capability
+Write it in the project as a human-owned crate under `caps/`, in punk-runtime's shape, so it can move
 upstream unchanged: a trait crate the app depends on (no implementation, so the app's tree has
-no `std::fs`), and a separate `-native` crate the wiring depends on. sonos-tui's `ambit-dir`
-(`Dir`, `RelPath`) and `ambit-dir-native` are the example. The trait crate goes in the app's
+no `std::fs`), and a separate `-native` crate the wiring depends on. sonos-tui's `punk-runtime-dir`
+(`Dir`, `RelPath`) and `punk-runtime-dir-native` are the example. The trait crate goes in the app's
 `allowed-deps.txt`; the native one gets its cackle entry (`fs`).
 
 ## Command-line apps
-`ambit-cli` (contract), `ambit-cli-native`, `ambit-cli-sim`; `apps/keep` and `run-keep` are the
+`punk-runtime-cli` (contract), `punk-runtime-cli-native`, `punk-runtime-cli-sim`; `apps/keep` and `run-keep` are the
 example. DESIGN.md "CLI platform API" has the reasoning.
 - The app implements `App::run(self, args, io)`: it parses `args` itself and writes through
   `io.out` (the result) and `io.err` (messages). `println!` stays forbidden.
 - Paths and addresses come in as `Named<T>`: the wiring makes one per kind with
   `args.named(opener)`, and it opens only what the user typed. Openers for folders and files are
-  in `ambit_caps_dir_native::open`; for anything else (a device, a scoped connection) the wiring
+  in `punk_runtime_caps_dir_native::open`; for anything else (a device, a scoped connection) the wiring
   writes its own, a function from the typed text to the capability.
 - clap: use the builder API, not the derive (its generated code conflicts with the app rules),
   with `default-features = false, features = ["std", "help", "usage", "error-context",
@@ -188,7 +188,7 @@ example. DESIGN.md "CLI platform API" has the reasoning.
   that.
 
 ## Locking the program (Linux)
-`ambit-lockdown` turns the capabilities the wiring built into limits the operating system
+`punk-runtime-lockdown` turns the capabilities the wiring built into limits the operating system
 enforces (Landlock for files and TCP ports, seccomp for system calls). `run-keep`, `run-up`,
 `run-todo` and `run-native` are the examples.
 - In `main`, after building the capabilities and before running the app (and before any
@@ -210,9 +210,9 @@ enforces (Landlock for files and TCP ports, seccomp for system calls). `run-keep
   starts when it's made, which stays outside the lock and opens only addresses at the scope's
   exact origins (checked again by the helper). So make it before the lock.
 - A lock can't be widened. When the program needs more later (saved settings naming other
-  folders), it starts again (`ambit-lockdown` with `features = ["restart"]`):
-  `ambit_lockdown::restartable()` as the first line of `main`, then
-  `ambit_lockdown::restart()` (after the terminal is restored) when it's time. The program runs
+  folders), it starts again (`punk-runtime-lockdown` with `features = ["restart"]`):
+  `punk_runtime_lockdown::restartable()` as the first line of `main`, then
+  `punk_runtime_lockdown::restart()` (after the terminal is restored) when it's time. The program runs
   under a small supervisor outside the lock that only waits and starts it again, with the same
   arguments; the wiring then opens and locks afresh from them and what was saved. Same arguments
   on purpose: a program that could choose its next arguments could grant itself anything. So a
@@ -222,46 +222,46 @@ enforces (Landlock for files and TCP ports, seccomp for system calls). `run-keep
 - `apply` says how far it got (`Locked::warning()` for a line to print): fully, partly on an
   older kernel, or not at all off Linux. It fails, and the wiring should stop, only when a
   grant can't be applied.
-- The wiring depends on `ambit-lockdown`; no app does. cackle.toml needs the entries under
-  "Lockdown" in ambit's (`landlock`, `seccompiler`, `enumflags2`, `ambit-lockdown`, and
+- The wiring depends on `punk-runtime-lockdown`; no app does. cackle.toml needs the entries under
+  "Lockdown" in punk-runtime's (`landlock`, `seccompiler`, `enumflags2`, `punk-runtime-lockdown`, and
   `no_auto_detect = ["landlock"]` for the `fs` and `net` APIs).
 
 ## Upgrading past the crate split
 Native capabilities that pull in a large dependency have their own crate, so a program carries
-only what its wiring uses. Moving to this ambit, the wiring changes its imports:
-- `NativeKv`: from `ambit-caps-kv-native` (the backends no longer re-export it).
-- `NativeWebSocket`, `WsOptions`: from `ambit-caps-ws-native`.
+only what its wiring uses. Moving to this punk-runtime, the wiring changes its imports:
+- `NativeKv`: from `punk-runtime-caps-kv-native` (the backends no longer re-export it).
+- `NativeWebSocket`, `WsOptions`: from `punk-runtime-caps-ws-native`.
 - `open::{folder, mount, creating, file}`, `NativeDir`, `OneFile`: from
-  `ambit-caps-dir-native` (and `ambit-caps-dir`), no longer from `ambit-cli-native`.
-- cackle.toml: `[pkg.ambit-caps-native]`'s grants move to `[pkg.ambit-caps-kv-native]`; add
-  `[pkg.ambit-caps-ws-native]` with `net`; drop `ambit-cli-native`'s test grants.
+  `punk-runtime-caps-dir-native` (and `punk-runtime-caps-dir`), no longer from `punk-runtime-cli-native`.
+- cackle.toml: `[pkg.punk-runtime-caps-native]`'s grants move to `[pkg.punk-runtime-caps-kv-native]`; add
+  `[pkg.punk-runtime-caps-ws-native]` with `net`; drop `punk-runtime-cli-native`'s test grants.
 
 ## Gaps found by the sonos-tui migration
-Resolved in ambit, as follows:
+Resolved in punk-runtime, as follows:
 - **Initial size**: the first event is always `Event::Resize` with the current size, right after
   `start` and before any task result, on native and sim. Drop size workarounds (a `Cell`
   written from `view`).
-- **`Dir`**: `ambit-caps-dir` (`Dir` reads: `metadata`, `open`, `list`; `RelPath` can't climb
+- **`Dir`**: `punk-runtime-caps-dir` (`Dir` reads: `metadata`, `open`, `list`; `RelPath` can't climb
   out. `DirWrite` adds: `create_dir`, `create_new`, which never replaces anything, and
   `available_space`. `DirModify` changes: `replace`, `remove_file`). Ask for the lowest level
-  the app needs. `ambit-caps-dir-native` (cap-std: paths are resolved inside the tree, symlinks
+  the app needs. `punk-runtime-caps-dir-native` (cap-std: paths are resolved inside the tree, symlinks
   leading out are `Denied`, no check-then-open gap; new files are verified and renamed into
-  place atomically), `ambit_caps_sim::SimDir` for tests (`space` to make a volume fill up,
+  place atomically), `punk_runtime_caps_sim::SimDir` for tests (`space` to make a volume fill up,
   `read` to see what the app wrote).
-- **OAuth**: `Authorize` in `ambit-caps-net`: opens a scoped URL in the browser and returns the
+- **OAuth**: `Authorize` in `punk-runtime-caps-net`: opens a scoped URL in the browser and returns the
   loopback redirect's query (`NativeAuthorize::new(scope, port)`, `.without_browser()` for
   remote sessions; `SimAuthorize` echoes `state`). The app builds the URL and checks `state`;
   no listener in the wiring.
 - **Serial effects**: `Cmd::Serial(task)` / `Cmd::serial(..)`: run one at a time, in the order
   asked, still off the UI thread. Replaces a `Mutex` around the backend.
-- **A memory `Kv` outside sim**: `ambit_caps_std::MemKv` (re-exported by the native backends).
+- **A memory `Kv` outside sim**: `punk_runtime_caps_std::MemKv` (re-exported by the native backends).
 - Still open: **endpoints known only at run time** (SMAPI): list the ones you use; the rest
   fail as `Denied`. **Weight**: the allowlist makes it visible, not small.
 
 ## Gaps found by the crossload migration
-Found moving `crossload` (its `ambit` branch) to 300f401: a terminal app with book folders, a
+Found moving `crossload` (its `punk-runtime` branch) to 300f401: a terminal app with book folders, a
 Kobo and a reader's card that come and go, a reader over Wi-Fi, OPDS catalogues, SQLite and
-libgourou (C++). Open in ambit; what crossload does about each for now:
+libgourou (C++). Open in punk-runtime; what crossload does about each for now:
 - **Removable media.** `NativeDir::open` opens the tree once, at start: a Kobo or card plugged
   in later is never seen, and one unplugged leaves a stale handle. crossload's wiring has a
   `Mount` (`run-crossload/src/mount.rs`) that opens the path again on every call, so the tree is
@@ -319,24 +319,24 @@ libgourou (C++). Open in ambit; what crossload does about each for now:
 - **The CLI has no platform yet.** crossload's command line moved into the wiring (human-owned)
   and calls the app's functions with native capabilities built there: about 1700 lines of
   argument handling and printing on the human review surface until there is a cli platform.
-  **Resolved:** `ambit-cli` (see "Command-line apps").
+  **Resolved:** `punk-runtime-cli` (see "Command-line apps").
 - **Dependencies with their own authority.** `lopdf` (PDF reading) always depends on its
   encryption stack, including `rand`/`getrandom` (OS randomness), though crossload never
-  encrypts a PDF. The allowlist and cackle show it; nothing in ambit can say "linked but
+  encrypts a PDF. The allowlist and cackle show it; nothing in punk-runtime can say "linked but
   unused".
 
 - **A grant to a library is a grant to every app that can call it.** cackle attributes an API
   use to the crate whose code makes it, not to whoever called it. In `crossload`, `image` had
   `fs` (cackle counts path handling as file access), so the app could have called
-  `image::open(any path)`. **Resolved:** `cargo ambit check` now fails when a library in an
+  `image::open(any path)`. **Resolved:** `cargo punk-runtime check` now fails when a library in an
   app's run-time tree has a run-time grant (anything but `terminate`; build scripts, proc
   macros and build-only dependencies don't count), or when the app has a `[pkg.*]` entry of its
-  own. And ambit's `[api.fs]` excludes `std::path`: a path is a name. The path functions that
+  own. And punk-runtime's `[api.fs]` excludes `std::path`: a path is a name. The path functions that
   do reach the disk (`exists`, `metadata`, `read_dir`, `canonicalize`, ...) are a separate API,
-  `path_fs`. Copy `[api.fs]` and `[api.path_fs]` from ambit's `cackle.toml` (or the template
-  `cargo ambit init` writes). Expect cackle to ask for `path_fs` where build tools and wiring
+  `path_fs`. Copy `[api.fs]` and `[api.path_fs]` from punk-runtime's `cackle.toml` (or the template
+  `cargo punk-runtime init` writes). Expect cackle to ask for `path_fs` where build tools and wiring
   check paths, to report `fs` grants as unused where a crate only handled paths, and for
-  `ambit-tui-native` to need `fs` (its `init_tracing` creates the log file).
+  `punk-runtime-tui-native` to need `fs` (its `init_tracing` creates the log file).
 
 Notes for adopters with C/C++ dependencies:
 - Put each in a capability crate under `caps/` with a trait crate (and a sim) the app depends

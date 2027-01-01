@@ -1,10 +1,10 @@
 //! Native backend for the cli platform, on Linux/Mac: the process's own arguments, stdin, stdout
 //! and stderr. Openers for what the user names are with the capabilities they open: folders and
-//! files in `ambit_caps_dir_native::open`.
+//! files in `punk_runtime_caps_dir_native::open`.
 #![forbid(unsafe_code)]
 
-pub use ambit_caps_native::{MemKv, OsRandom, StdClock};
-use ambit_cli::{App, Args, Io, Terminal};
+pub use punk_runtime_caps_native::{MemKv, OsRandom, StdClock};
+use punk_runtime_cli::{App, Args, Io, Terminal};
 use std::io::{self, IsTerminal, Write};
 
 /// The command line. An argument that isn't valid UTF-8 ends the program here, with exit code 2:

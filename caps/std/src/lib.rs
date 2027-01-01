@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use ambit_caps::{Clock, Entry, Kv, KvError};
+use punk_runtime_caps::{Clock, Entry, Kv, KvError};
 
 /// The std clock: `SystemTime` for wall time, `Instant` for monotonic time.
 pub struct StdClock {

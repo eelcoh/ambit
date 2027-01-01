@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Mutex, MutexGuard};
 
-use ambit_caps::{Entry, Kv, KvError, Random};
+use punk_runtime_caps::{Entry, Kv, KvError, Random};
 
-pub use ambit_server_std::{Listen, MAX_BODY, StdClock, serve};
+pub use punk_runtime_server_std::{Listen, MAX_BODY, StdClock, serve};
 
 // Links the kernel into every image built with this backend.
 #[cfg(target_os = "hermit")]

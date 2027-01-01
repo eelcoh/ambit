@@ -1,12 +1,12 @@
 [package]
-name = "ambit-server-std"
+name = "punk-runtime-server-std"
 description = "Server pieces shared by std backends (native, hermit): bounded blocking HTTP. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps-std.workspace = true
-ambit-server.workspace = true
+punk-runtime-caps-std.workspace = true
+punk-runtime-server.workspace = true
 httparse.workspace = true
 tracing.workspace = true

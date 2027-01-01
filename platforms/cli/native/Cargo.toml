@@ -1,13 +1,13 @@
 [package]
-name = "ambit-cli-native"
+name = "punk-runtime-cli-native"
 description = "Native backend for the cli platform: the process's arguments and standard streams, and openers for what the user named. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps-native.workspace = true
-ambit-cli.workspace = true
+punk-runtime-caps-native.workspace = true
+punk-runtime-cli.workspace = true
 # The terminal's width.
 rustix = { workspace = true, features = ["termios"] }
 

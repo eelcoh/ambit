@@ -5,12 +5,12 @@
 
 use std::time::Duration;
 
-use ambit_caps_kv_native::NativeKv;
-use ambit_lockdown::{Grant, Lockdown};
-use ambit_server_native::{Listen, OsRandom, StdClock};
+use punk_runtime_caps_kv_native::NativeKv;
+use punk_runtime_lockdown::{Grant, Lockdown};
+use punk_runtime_server_native::{Listen, OsRandom, StdClock};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    ambit_server_native::init_tracing();
+    punk_runtime_server_native::init_tracing();
 
     let config = shortener::Config {
         base_url: "http://localhost:8080".into(),
@@ -28,6 +28,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .apply_or_warn("shortener")?;
 
     let app = shortener::init(StdClock::new(), OsRandom, kv, config);
-    ambit_server_native::serve(app, listen)?;
+    punk_runtime_server_native::serve(app, listen)?;
     Ok(())
 }

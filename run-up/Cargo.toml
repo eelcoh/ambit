@@ -10,8 +10,8 @@ name = "up"
 path = "src/main.rs"
 
 [dependencies]
-ambit-caps-net.workspace = true
-ambit-caps-net-native.workspace = true
-ambit-cli-native.workspace = true
+punk-runtime-caps-net.workspace = true
+punk-runtime-caps-net-native.workspace = true
+punk-runtime-cli-native.workspace = true
 up.workspace = true
-ambit-lockdown.workspace = true
+punk-runtime-lockdown.workspace = true

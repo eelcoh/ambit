@@ -1,10 +1,10 @@
 [package]
-name = "ambit-caps-conformance"
+name = "punk-runtime-caps-conformance"
 description = "Behaviour every implementation of the capability traits must have. Human-owned."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ambit-caps.workspace = true
-ambit-caps-dir.workspace = true
+punk-runtime-caps.workspace = true
+punk-runtime-caps-dir.workspace = true

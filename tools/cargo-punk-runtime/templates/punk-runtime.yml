@@ -1,5 +1,5 @@
-# The ambit checks (cargo ambit check). Human-owned.
-name: ambit
+# The punk-runtime checks (cargo punk-runtime check). Human-owned.
+name: punk-runtime
 
 on:
   push:
@@ -27,12 +27,12 @@ jobs:
           # Ubuntu restricts unprivileged user namespaces, which Bubblewrap needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cargo install --locked cargo-acl --version 0.9.0
-      - name: Install cargo-ambit, the same commit as the ambit crates in Cargo.lock
+      - name: Install cargo-punk-runtime, the same commit as the punk-runtime crates in Cargo.lock
         run: |
-          rev=$(grep -o 'git+https://github.com/eelcoh/ambit?rev=[0-9a-f]*#[0-9a-f]*' Cargo.lock \
+          rev=$(grep -o 'git+https://github.com/punk-lang/runtime?rev=[0-9a-f]*#[0-9a-f]*' Cargo.lock \
             | sed 's/.*#//' | sort -u)
           if [ "$(echo "$rev" | wc -w)" != 1 ]; then
-            echo "expected exactly one ambit commit in Cargo.lock, found: $rev"; exit 1
+            echo "expected exactly one punk-runtime commit in Cargo.lock, found: $rev"; exit 1
           fi
-          cargo install --locked --git https://github.com/eelcoh/ambit --rev "$rev" cargo-ambit
-      - run: cargo ambit check
+          cargo install --locked --git https://github.com/punk-lang/runtime --rev "$rev" cargo-punk-runtime
+      - run: cargo punk-runtime check

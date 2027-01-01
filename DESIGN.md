@@ -234,9 +234,9 @@ pub struct Named<T>;  // opens what the user named on the command line, and noth
 pub fn init(clock: impl Clock, files: Named<OneFile>, folders: Named<impl DirWrite>) -> impl App
 
 // run-keep: wiring
-let args = ambit_cli_native::args();
+let args = punk_runtime_cli_native::args();
 let app = keep::init(StdClock::new(), args.named(open::file), args.named(open::creating));
-ExitCode::from(ambit_cli_native::run(app, &args).0)
+ExitCode::from(punk_runtime_cli_native::run(app, &args).0)
 ```
 - **Naming is granting.** A path or address the user types is the user's choice, so it's the
   user's grant: the terminal's version of a file picker. The wiring wraps an opener of its
@@ -270,7 +270,7 @@ ExitCode::from(ambit_cli_native::run(app, &args).0)
 
 ## Network capabilities
 `caps/net` (traits and scopes), `caps/net-native`, and sim versions in `caps/sim`. Separate from
-`ambit-caps`, so apps without network access don't carry the `http` crate.
+`punk-runtime-caps`, so apps without network access don't carry the `http` crate.
 
 ```rust
 pub trait Http: Send + Sync { fn send(&self, req: Request) -> Result<Response, HttpError>; }
@@ -329,7 +329,7 @@ caps/conformance/          tests every implementation must pass        (human-ow
 platforms/<p>/api/         entry shape: the contract                   (human-owned)
 platforms/<p>/<backend>/   event loop, IO; re-exports the caps it runs (human-owned)
 apps/<name>/               all logic, no ambient authority             (agent-owned)
-tools/cargo-ambit/         the checks, for this repo and any other     (human-owned)
+tools/cargo-punk-runtime/         the checks, for this repo and any other     (human-owned)
 spec/                      properties and acceptance tests on the apps (human-owned)
 run-<name>/                tiny binary crates: wiring only             (human-owned)
 ```
@@ -339,11 +339,11 @@ One binary crate per backend rather than Cargo features: features unify badly ac
 and backends need different target-specific dependencies.
 
 ## Enforcement
-Applies to every crate under `apps/`. All of it is **`cargo ambit check`** (`tools/cargo-ambit`):
-this repo runs it through `scripts/check.sh`, other projects install it at the same ambit
+Applies to every crate under `apps/`. All of it is **`cargo punk-runtime check`** (`tools/cargo-punk-runtime`):
+this repo runs it through `scripts/check.sh`, other projects install it at the same punk-runtime
 commit as their `Cargo.lock` (see ADOPTING.md).
 1. **Lints**: `disallowed-methods`/`disallowed-types` (std::fs, std::net, std::process, std::env,
-   SystemTime::now, thread::spawn, ...) from `tools/cargo-ambit/app-rules.toml`, **built into the
+   SystemTime::now, thread::spawn, ...) from `tools/cargo-punk-runtime/app-rules.toml`, **built into the
    tool** and handed to clippy through `CLIPPY_CONF_DIR`: a project has no copy an agent could
    edit, and an app's own `clippy.toml` is ignored (verified). The forbids are passed **on the clippy command line** (`-F`), not only
    via `#![forbid]` in the app's `src/lib.rs`: that file is agent-owned, and deleting the attribute plus an `#[allow]` silenced clippy
@@ -352,7 +352,7 @@ commit as their `Cargo.lock` (see ADOPTING.md).
    no proc-macro target; every crate reachable over normal and build edges is in its
    `allowed-deps.txt` (stale entries fail too); a directory under `apps/` that isn't a workspace
    member fails, so an app can't escape the checks; every dependency comes from crates.io,
-   ambit's repository or the workspace, so an allowlisted name from elsewhere is rejected; `Cargo.lock` must match.
+   punk-runtime's repository or the workspace, so an allowlisted name from elsewhere is rejected; `Cargo.lock` must match.
    **No library the app runs with holds a run-time grant in `cackle.toml`** (only `terminate`),
    and the app has no entry: cackle attributes an API use to the crate whose code makes it, not
    to the caller, so a grant to a library is a grant to every app that can call it (found in
@@ -362,7 +362,7 @@ commit as their `Cargo.lock` (see ADOPTING.md).
    crate including dependencies. The apps have no entry: no restricted API, no unsafe. It sees
    code that ends up in a binary; unreachable code doesn't, and the lints catch that anyway. Build scripts
    and tests run in Bubblewrap. Catches what level 1 can't see: a dependency's use of
-   `std::net`, or code that slips past the lints. ambit narrows cackle's `fs`: a path is a name,
+   `std::net`, or code that slips past the lints. punk-runtime narrows cackle's `fs`: a path is a name,
    so `std::path` is excluded, and the path functions that do reach the disk (`exists`,
    `metadata`, `read_dir`, `canonicalize`, ...) are their own API, `path_fs`. Otherwise every
    library that formats or clones a `PathBuf` needs `fs`, and the check above could never pass.
@@ -409,9 +409,9 @@ debugger comfort.
 ## Attack surface
 - Host side counts too: QEMU is a lot of device-emulation code next to a 1.2 MB image, so uhyve or
   Firecracker is part of the claim, not an optional extra.
-- Measured per program by **`cargo ambit report`** into `attack-surface.md` (human-owned):
+- Measured per program by **`cargo punk-runtime report`** into `attack-surface.md` (human-owned):
   crates that ship and that run at build time, version, source, lines of Rust, what
-  `cackle.toml` grants each, and Hermit kernel features. `cargo ambit check` fails when it's
+  `cackle.toml` grants each, and Hermit kernel features. `cargo punk-runtime check` fails when it's
   out of date, so dependency creep from agents shows as a change to that file in the commit.
 - Limits: lines count the whole package, code for other platforms included (`linux-raw-sys`
   is ~480k lines of bindings for every architecture), so they're a size class; the Hermit
@@ -419,21 +419,21 @@ debugger comfort.
   only the hermit target uses (marked "not checked"). No binary sizes: they depend on the
   toolchain and build profile. The host VMM isn't covered yet.
 
-## Roc layer (`ambit-roc`)
-ambit stays Rust-first for its own apps. Alongside the Rust workspace, the repository carries a
-separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own Cargo workspace,
+## Roc layer (`punk-runtime-roc`)
+punk-runtime stays Rust-first for its own apps. Alongside the Rust workspace, the repository carries a
+separate, versioned Roc platform layer under `roc/` (`punk-runtime-roc`) with its own Cargo workspace,
 `Cargo.lock`, `cackle.toml`, `attack-surface.md`, and release tags (`roc-v0.x.y`):
 
 - **Isolation from core**: `roc/` is excluded from the root workspace (`Cargo.toml`). `roc/`
-  crates may depend on ambit's core crates by path; no core crate ever depends on `roc/`, and
-  ambit's core CI jobs stay Rust-only. `roc/` runs in its own CI job using a pinned released
+  crates may depend on punk-runtime's core crates by path; no core crate ever depends on `roc/`, and
+  punk-runtime's core CI jobs stay Rust-only. `roc/` runs in its own CI job using a pinned released
   compiler.
 - **Goals**: provide `server` (container, Hermit unikernel, microVM), `tui`, and `cli` Roc
-  platforms. As with ambit's Rust platforms, every backend implements its platform's full contract.
-- **Versioning**: `ambit-roc` has two public surfaces — its Rust crate API and its `.roc` platform
-  API — both following semver from `roc-v0.1.0` and changing deliberately like ambit's core.
+  platforms. As with punk-runtime's Rust platforms, every backend implements its platform's full contract.
+- **Versioning**: `punk-runtime-roc` has two public surfaces — its Rust crate API and its `.roc` platform
+  API — both following semver from `roc-v0.1.0` and changing deliberately like punk-runtime's core.
   Because Roc is pre-1.0, its ABI tracks the pinned compiler commit named in each release.
-- **Plain Roc vs. compiled-language guarantees**: plain Roc apps running against `ambit-roc` get
+- **Plain Roc vs. compiled-language guarantees**: plain Roc apps running against `punk-runtime-roc` get
   runtime/host enforcement only (granted capabilities, request isolation boundaries, per-request
   memory/timeout/stack limits, and runtime SQL/document guards). Compile-time checks such as
   literal SQL rules, table/row-level security rules, capability manifests, and query IR belong to
@@ -472,7 +472,7 @@ separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own C
   text, 4 sim ordering tests. Native checked in a pseudo-terminal: items persist across runs, and
   raw mode, alternate screen, bracketed paste and the cursor are restored on quit. The same
   bypass checks hold for `todo` (E0453; cackle "uses disallowed API `net`").
-- **`cargo ambit` (check + init): works**, here and in a throwaway project that depends on ambit
+- **`cargo punk-runtime` (check + init): works**, here and in a throwaway project that depends on punk-runtime
   from GitHub (init, allowlist, cackle, check passes). Bypass attempts against it rejected: an
   app's own permissive `clippy.toml`; `#![forbid]` removed + `#[allow]` (E0453).
 - **The `sonos-tui` gaps, closed** (see ADOPTING.md): initial `Resize`, `Cmd::Serial`, `Dir` on
@@ -503,7 +503,7 @@ separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own C
   - Found by the report: `up` shipped redb, cap-std and tungstenite, unused, because the
     native crates bundled them. Split (see "Workspace shape"): `up` went from 61 outside crates
     to 36, `keep` lost redb.
-- **Lockdown on Linux: works for every native program.** `caps/lockdown` (`ambit-lockdown`):
+- **Lockdown on Linux: works for every native program.** `caps/lockdown` (`punk-runtime-lockdown`):
   the wiring collects what each native capability reaches (`Grants`) and locks before the app
   runs. Landlock (ABI up to v9, best effort below): files and folders granted, read or
   read-write, nothing else readable; TCP connect and listen by port; explicit Unix domain sockets
@@ -522,8 +522,8 @@ separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own C
   when it ends itself with SIGUSR2 (`restart()`); otherwise it exits with the program's status.
   For crossload's settings, which can name new folders. Tested: a locked child restarts twice,
   its exit code comes through.
-- **Attack-surface report: works.** `cargo ambit report` writes `attack-surface.md`; `cargo
-  ambit check` fails when it's out of date (see "Attack surface").
+- **Attack-surface report: works.** `cargo punk-runtime report` writes `attack-surface.md`; `cargo
+  punk-runtime check` fails when it's out of date (see "Attack surface").
 - sim `MemKv` fault injection (`Faults::All`, `Faults::Writes`), with spec tests.
 - **hermit backend: works.** `platforms/server/hermit`, `run-hermit`. `platforms/server/std` holds
   what native and hermit share: the bounded HTTP server and `StdClock`.
@@ -536,7 +536,7 @@ separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own C
     `NoEntropy`, as intended.
   - `scripts/acceptance.sh native|hermit`: the same black-box HTTP suite passes on both.
   - 200 concurrent requests against the hermit VM: 187 × 201, 13 × 503, VM stays up.
-- **`ambit-roc` (`roc/`), step 1: works.** Standalone `roc/` workspace containing `ambit-roc-abi`
+- **`punk-runtime-roc` (`roc/`), step 1: works.** Standalone `roc/` workspace containing `punk-runtime-roc-abi`
   (value layouts, allocator, memory/timeout limits, request crash boundaries, and Linux
   guard-page stack isolation), cackle enforcement, attack-surface report, and compiled-Roc ABI
   roundtrip tests in a separate CI job (`roc`).
@@ -555,8 +555,8 @@ separate, versioned Roc platform layer under `roc/` (`ambit-roc`) with its own C
    agent (shell commands, and anything run in the build container, aren't covered).
 2. Upstream: commented on hermit-os/kernel#2736 (silent entropy fallback) with the x86_64
    case: the documented QEMU CPU flags lack `rdseed`. No PRs unless maintainers ask.
-3. Migrations. `sonos-tui`: done on its `ambit` branch, runs against real speakers, its
-   allowlist and permissions approved. `crossload`: moved on its `ambit` branch, allowlist and
+3. Migrations. `sonos-tui`: done on its `punk-runtime` branch, runs against real speakers, its
+   allowlist and permissions approved. `crossload`: moved on its `punk-runtime` branch, allowlist and
    permissions approved; its command line is on the `cli` platform too (wiring down from about
    2,150 lines to 680), approved and merged to its `main`.
 4. Later: outbound connections + TLS, durable storage on hermit (virtio-fs/block),

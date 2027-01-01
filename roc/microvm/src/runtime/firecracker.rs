@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_put_sends_json_and_an_error_never_echoes_the_body() {
-        let dir = std::env::temp_dir().join(format!("ambit-fc-api-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("punk-runtime-fc-api-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let socket = dir.join("api.sock");
         let _ = std::fs::remove_file(&socket);

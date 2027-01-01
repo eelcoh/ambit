@@ -7,7 +7,7 @@
 //!   [`SHUTDOWN`](crate::contract::SHUTDOWN) stops taking requests, waits for the running ones,
 //!   and exits 0. The guest's exit report then gives the task its status.
 //!
-//! ambit's server has no shutdown of its own (and its core API stays as it is), so draining
+//! punk-runtime's server has no shutdown of its own (and its core API stays as it is), so draining
 //! works at the handler: new requests get 503 while running ones finish.
 
 use std::io::{self, BufRead};
@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ambit_server::http::{StatusCode, header};
-use ambit_server::{Handler, Request, Response};
+use punk_runtime_server::http::{StatusCode, header};
+use punk_runtime_server::{Handler, Request, Response};
 
 use crate::contract::{SECRETS_LOADED, SHUTDOWN};
 

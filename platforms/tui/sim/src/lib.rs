@@ -8,8 +8,8 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-pub use ambit_caps_sim::{Faults, MemKv, SeededRandom, SimClock};
-use ambit_tui::{App, Buffer, Cmd, Event, Key, Progress, Rect, flatten};
+pub use punk_runtime_caps_sim::{Faults, MemKv, SeededRandom, SimClock};
+use punk_runtime_tui::{App, Buffer, Cmd, Event, Key, Progress, Rect, flatten};
 
 pub struct Sim<A: App> {
     app: A,

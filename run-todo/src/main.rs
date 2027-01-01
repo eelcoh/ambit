@@ -5,21 +5,21 @@
 
 use std::path::PathBuf;
 
-use ambit_caps_kv_native::NativeKv;
-use ambit_lockdown::{Grant, Lockdown};
-use ambit_tui_native::{Options, StdClock};
+use punk_runtime_caps_kv_native::NativeKv;
+use punk_runtime_lockdown::{Grant, Lockdown};
+use punk_runtime_tui_native::{Options, StdClock};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = data_dir().join("ambit-todo");
+    let dir = data_dir().join("punk-runtime-todo");
     std::fs::create_dir_all(&dir)?;
     // The log file is opened here, before the lock: writing to it needs no grant.
-    ambit_tui_native::init_tracing(dir.join("todo.log"))?;
+    punk_runtime_tui_native::init_tracing(dir.join("todo.log"))?;
     let kv = NativeKv::open(dir.join("todo.redb"))?;
     Lockdown::new()
         .allow(&kv)
         .allow(&Grant::Terminal)
         .apply_or_warn("todo")?;
-    ambit_tui_native::run(todo::init(StdClock::new(), kv), Options::default())?;
+    punk_runtime_tui_native::run(todo::init(StdClock::new(), kv), Options::default())?;
     Ok(())
 }
 

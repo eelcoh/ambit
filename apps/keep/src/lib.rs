@@ -10,10 +10,10 @@
 
 use std::io::{Read, Write};
 
-use ambit_caps::Clock;
-use ambit_caps_dir::{Dir, DirErrorKind, DirWrite, OneFile, RelPath, STAGING_PREFIX};
-use ambit_cli::{App, Exit, Io, Named};
 use clap::{Arg, ArgMatches, Command};
+use punk_runtime_caps::Clock;
+use punk_runtime_caps_dir::{Dir, DirErrorKind, DirWrite, OneFile, RelPath, STAGING_PREFIX};
+use punk_runtime_cli::{App, Exit, Io, Named};
 
 /// The largest file kept: it's read into memory whole.
 const MAX_FILE: u64 = 64 << 20;

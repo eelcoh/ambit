@@ -1,5 +1,5 @@
 [package]
-name = "ambit-caps-dir"
+name = "punk-runtime-caps-dir"
 description = "Read-only directory capability: one tree the app can read but not escape. Human-owned."
 version.workspace = true
 edition.workspace = true

@@ -1,5 +1,5 @@
 [package]
-name = "ambit-tui"
+name = "punk-runtime-tui"
 description = "The tui platform's contract: the App trait, events, commands, ratatui view types. Human-owned."
 version.workspace = true
 edition.workspace = true

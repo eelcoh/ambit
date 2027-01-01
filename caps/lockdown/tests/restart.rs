@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use ambit_lockdown::{Grant, Lockdown};
+use punk_runtime_lockdown::{Grant, Lockdown};
 
 const CASE: &str = "AMBIT_RESTART_CASE";
 
@@ -17,8 +17,8 @@ fn child() {
     if std::env::var_os(CASE).is_none() {
         return;
     }
-    ambit_lockdown::restartable();
-    assert!(ambit_lockdown::can_restart());
+    punk_runtime_lockdown::restartable();
+    assert!(punk_runtime_lockdown::can_restart());
     let dir = PathBuf::from(std::env::var_os(CASE).unwrap());
     Lockdown::new()
         .allow(&Grant::ReadWrite(dir.clone()))
@@ -28,7 +28,7 @@ fn child() {
     let runs = std::fs::read_to_string(&count).map_or(0, |t| t.trim().parse().unwrap()) + 1;
     std::fs::write(&count, runs.to_string()).unwrap();
     if runs < 3 {
-        panic!("{}", ambit_lockdown::restart());
+        panic!("{}", punk_runtime_lockdown::restart());
     }
     println!("> runs: {runs}");
     std::process::exit(7);
@@ -36,7 +36,7 @@ fn child() {
 
 #[test]
 fn a_locked_program_starts_again_until_it_is_done() {
-    let dir = std::env::temp_dir().join(format!("ambit-restart-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("punk-runtime-restart-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let output = Command::new(std::env::current_exe().unwrap())
@@ -53,6 +53,6 @@ fn a_locked_program_starts_again_until_it_is_done() {
 
 #[test]
 fn without_the_supervisor_there_is_no_restart() {
-    assert!(!ambit_lockdown::can_restart());
-    assert!(ambit_lockdown::restart().0.contains("restartable()"));
+    assert!(!punk_runtime_lockdown::can_restart());
+    assert!(punk_runtime_lockdown::restart().0.contains("restartable()"));
 }

@@ -1,14 +1,14 @@
 [package]
-name = "ambit-roc-microvm"
-description = "Runs an ambit-roc server image as a Firecracker microVM behind containerd (an OCI runtime in the app binary), and the guest side of its contract."
+name = "punk-runtime-roc-microvm"
+description = "Runs an punk-runtime-roc server image as a Firecracker microVM behind containerd (an OCI runtime in the app binary), and the guest side of its contract."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
-# The guest side (`guest`): graceful drain on the runtime's shutdown line. It wraps an ambit
+# The guest side (`guest`): graceful drain on the runtime's shutdown line. It wraps an punk-runtime
 # server `Handler`, so it needs the server contract, and nothing else.
 [dependencies]
-ambit-server = { path = "../../platforms/server/api" }
+punk-runtime-server = { path = "../../platforms/server/api" }
 
 # The runtime side (`runtime`): Linux only, it runs on the node as root. `libc` for namespaces,
 # FIFOs, signals and `PR_SET_PDEATHSIG`; `serde_json` for the OCI bundle and Firecracker's API.
@@ -16,6 +16,6 @@ ambit-server = { path = "../../platforms/server/api" }
 libc = "0.2"
 serde_json = "1"
 
-[package.metadata.ambit]
+[package.metadata.punk-runtime]
 report = true
 targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-hermit"]

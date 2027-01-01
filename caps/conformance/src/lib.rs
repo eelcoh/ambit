@@ -3,7 +3,7 @@
 
 use std::time::UNIX_EPOCH;
 
-use ambit_caps::{Clock, Kv, Random};
+use punk_runtime_caps::{Clock, Kv, Random};
 
 pub fn clock(clock: &impl Clock) {
     let a = clock.elapsed();
@@ -62,8 +62,8 @@ pub const DIR_FILES: &[(&str, &str)] = &[
 ];
 
 /// Expects a `Dir` holding exactly [`DIR_FILES`] plus the empty directory `empty`.
-pub fn dir(dir: &impl ambit_caps_dir::Dir) {
-    use ambit_caps_dir::{DirErrorKind, Entry, RelPath};
+pub fn dir(dir: &impl punk_runtime_caps_dir::Dir) {
+    use punk_runtime_caps_dir::{DirErrorKind, Entry, RelPath};
     use std::io::{Read, Seek, SeekFrom};
 
     let path = |p: &str| RelPath::parse(p).unwrap();
@@ -105,7 +105,7 @@ pub fn dir(dir: &impl ambit_caps_dir::Dir) {
     assert!(dir.metadata(&path("a")).unwrap().is_dir);
     assert!(dir.metadata(&RelPath::root()).unwrap().is_dir);
 
-    let kind = |r: Result<(), ambit_caps_dir::DirError>| r.unwrap_err().kind;
+    let kind = |r: Result<(), punk_runtime_caps_dir::DirError>| r.unwrap_err().kind;
     assert_eq!(
         kind(dir.open(&path("nope")).map(drop)),
         DirErrorKind::NotFound
@@ -126,8 +126,8 @@ pub fn dir(dir: &impl ambit_caps_dir::Dir) {
 
 /// Expects a `DirModify` holding exactly [`DIR_FILES`] plus the empty directory `empty`, like
 /// [`dir`]. Changes it.
-pub fn dir_modify(dir: &impl ambit_caps_dir::DirModify) {
-    use ambit_caps_dir::{DirError, DirErrorKind, RelPath, STAGING_PREFIX};
+pub fn dir_modify(dir: &impl punk_runtime_caps_dir::DirModify) {
+    use punk_runtime_caps_dir::{DirError, DirErrorKind, RelPath, STAGING_PREFIX};
     use std::io::Read;
 
     let path = |p: &str| RelPath::parse(p).unwrap();

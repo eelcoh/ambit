@@ -12,11 +12,11 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use ambit_caps_net::{
+use punk_runtime_caps_net::{
     AuthError, AuthErrorKind, Authorize, Device, Discovery, DiscoveryError, Http, HttpError,
     HttpErrorKind, Origin, Params, Request, Response, Scope, Targets, is_lan, parse_query,
 };
-use ambit_lockdown::{Grant, Grants};
+use punk_runtime_lockdown::{Grant, Grants};
 
 /// Each origin's port, and name lookups. Which hosts on those ports is the scope's job: the lock
 /// allows TCP by port only.
@@ -428,7 +428,8 @@ mod tests {
     #[cfg(unix)]
     fn fake_browser(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("ambit-opener-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("punk-runtime-opener-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let opened = dir.join("opened");

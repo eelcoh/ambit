@@ -1,49 +1,49 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use ambit_caps_sim::{MemKv, SeededRandom, SimClock};
+use punk_runtime_caps_sim::{MemKv, SeededRandom, SimClock};
 
 #[test]
 fn clock() {
-    ambit_caps_conformance::clock(&SimClock::at(
+    punk_runtime_caps_conformance::clock(&SimClock::at(
         UNIX_EPOCH + Duration::from_secs(1_700_000_000),
     ));
 }
 
 #[test]
 fn random() {
-    ambit_caps_conformance::random(&SeededRandom::new(42));
+    punk_runtime_caps_conformance::random(&SeededRandom::new(42));
 }
 
 #[test]
 fn kv() {
-    ambit_caps_conformance::kv(&MemKv::new());
+    punk_runtime_caps_conformance::kv(&MemKv::new());
 }
 
 #[test]
 fn dir() {
-    let dir = ambit_caps_sim::SimDir::new();
-    for (path, contents) in ambit_caps_conformance::DIR_FILES {
+    let dir = punk_runtime_caps_sim::SimDir::new();
+    for (path, contents) in punk_runtime_caps_conformance::DIR_FILES {
         dir.file(path, *contents);
     }
     dir.dir("empty");
-    ambit_caps_conformance::dir(&dir);
+    punk_runtime_caps_conformance::dir(&dir);
 }
 
 #[test]
 fn dir_modify() {
-    let dir = ambit_caps_sim::SimDir::new();
-    for (path, contents) in ambit_caps_conformance::DIR_FILES {
+    let dir = punk_runtime_caps_sim::SimDir::new();
+    for (path, contents) in punk_runtime_caps_conformance::DIR_FILES {
         dir.file(path, *contents);
     }
     dir.dir("empty");
-    ambit_caps_conformance::dir_modify(&dir);
+    punk_runtime_caps_conformance::dir_modify(&dir);
 }
 
 #[test]
 fn dir_space_runs_out() {
-    use ambit_caps_dir::{DirErrorKind, DirModify, DirWrite, RelPath};
+    use punk_runtime_caps_dir::{DirErrorKind, DirModify, DirWrite, RelPath};
 
-    let dir = ambit_caps_sim::SimDir::new();
+    let dir = punk_runtime_caps_sim::SimDir::new();
     dir.space(10);
     let path = |p: &str| RelPath::parse(p).unwrap();
     dir.create_new(&path("a"), b"123456").unwrap();
@@ -59,9 +59,9 @@ fn dir_space_runs_out() {
 
 #[test]
 fn dir_unplugged() {
-    use ambit_caps_dir::{Dir, DirErrorKind, DirWrite, RelPath};
+    use punk_runtime_caps_dir::{Dir, DirErrorKind, DirWrite, RelPath};
 
-    let dir = ambit_caps_sim::SimDir::new();
+    let dir = punk_runtime_caps_sim::SimDir::new();
     dir.file("book.epub", "b");
     dir.plugged(false);
     let e = dir.list(&RelPath::root()).unwrap_err();

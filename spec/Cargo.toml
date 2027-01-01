@@ -6,10 +6,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dev-dependencies]
-ambit-caps.workspace = true
-ambit-server.workspace = true
-ambit-server-sim.workspace = true
+punk-runtime-caps.workspace = true
+punk-runtime-server.workspace = true
+punk-runtime-server-sim.workspace = true
 shortener.workspace = true
-ambit-tui.workspace = true
-ambit-tui-sim.workspace = true
+punk-runtime-tui.workspace = true
+punk-runtime-tui-sim.workspace = true
 todo.workspace = true

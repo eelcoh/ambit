@@ -2,9 +2,9 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use ambit_caps::Clock;
-use ambit_tui::{App, Buffer, Cmd, Event, Rect};
-use ambit_tui_sim::{Sim, SimClock};
+use punk_runtime_caps::Clock;
+use punk_runtime_tui::{App, Buffer, Cmd, Event, Rect};
+use punk_runtime_tui_sim::{Sim, SimClock};
 
 /// Records every message with the clock reading at the time it arrived.
 struct Recorder {

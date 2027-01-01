@@ -4,7 +4,7 @@
 //!   authority.
 //! - Everything an app depends on (normal and build edges, transitively; not dev) is in its
 //!   `allowed-deps.txt`, and nothing listed there is unused.
-//! - Every dependency comes from crates.io, from ambit's own repository, or is a workspace
+//! - Every dependency comes from crates.io, from punk-runtime's own repository, or is a workspace
 //!   member: an allowlisted name from another git repo or a stray path is a different crate.
 //! - Every directory under `apps/` with a manifest is a workspace member, or it would escape
 //!   these checks.
@@ -20,8 +20,8 @@ use std::process::Command;
 use serde_json::Value;
 
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
-/// ambit's crates, when a project depends on them by git.
-const AMBIT_GIT: &str = "git+https://github.com/eelcoh/ambit";
+/// punk-runtime's crates, when a project depends on them by git.
+const AMBIT_GIT: &str = "git+https://github.com/punk-lang/runtime";
 /// The targets apps are built for. Dependencies behind other cfgs never end up in an artifact.
 const TARGETS: &[&str] = &[
     "x86_64-unknown-linux-gnu",
@@ -257,7 +257,7 @@ pub fn check(meta: &Metadata) -> Result<usize, String> {
                     source
                 };
                 errors.push(format!(
-                    "{} {} comes from {from}, not crates.io, ambit or the workspace",
+                    "{} {} comes from {from}, not crates.io, punk-runtime or the workspace",
                     p["name"].as_str().unwrap_or("?"),
                     p["version"].as_str().unwrap_or("?"),
                 ));

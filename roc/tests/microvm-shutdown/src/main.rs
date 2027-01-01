@@ -1,7 +1,7 @@
 //! Exercises the public shutdown path, including process exit, on native and real Hermit.
 //! The pending counter stands in for telemetry owned by the caller; no exporter is built here.
-use ambit_roc_microvm::guest::Draining;
-use ambit_server::{Handler, Request, Response};
+use punk_runtime_roc_microvm::guest::Draining;
+use punk_runtime_server::{Handler, Request, Response};
 #[cfg(target_os = "hermit")]
 use hermit as _;
 use std::io::Write;

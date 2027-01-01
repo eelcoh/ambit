@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use ambit_caps::{Entry, Kv, KvError};
+use punk_runtime_caps::{Entry, Kv, KvError};
 use redb::{Database, TableDefinition};
 
 const TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("kv");
@@ -17,9 +17,9 @@ pub struct NativeKv {
 }
 
 /// The database file, read and written.
-impl ambit_lockdown::Grants for NativeKv {
-    fn grants(&self) -> Vec<ambit_lockdown::Grant> {
-        vec![ambit_lockdown::Grant::ReadWrite(self.path.clone())]
+impl punk_runtime_lockdown::Grants for NativeKv {
+    fn grants(&self) -> Vec<punk_runtime_lockdown::Grant> {
+        vec![punk_runtime_lockdown::Grant::ReadWrite(self.path.clone())]
     }
 }
 
